@@ -11,9 +11,8 @@ import (
 
 // TypesInput is the input for the gob_types tool.
 type TypesInput struct {
-	Data        string `json:"data,omitempty"        jsonschema:"Base64-encoded gob bytes"`
-	File        string `json:"file,omitempty"        jsonschema:"Absolute path to a gob file"`
-	TimeFormat  string `json:"time_format,omitempty" jsonschema:"Go time layout for time.Time values (default: RFC3339Nano)"`
+	Data        string `json:"data,omitempty"         jsonschema:"Base64-encoded gob bytes"`
+	File        string `json:"file,omitempty"         jsonschema:"Absolute path to a gob file"`
 	ReadLimit   *int64 `json:"read_limit,omitempty"   jsonschema:"Max decompressed bytes to read from the input (default 67108864, max 1073741824)"`
 	OutputLimit *int   `json:"output_limit,omitempty" jsonschema:"Max response bytes before truncation (default 1048576, max 16777216)"`
 }
@@ -37,11 +36,7 @@ func handleTypes(_ context.Context, _ *mcp.CallToolRequest, in TypesInput) (*mcp
 	}
 	defer r.Close()
 
-	opts := []gobspect.Option{gobspect.WithReadLimit(readLimit)}
-	if in.TimeFormat != "" {
-		opts = append(opts, gobspect.WithTimeFormat(in.TimeFormat))
-	}
-	ins := gobspect.New(opts...)
+	ins := gobspect.New(gobspect.WithReadLimit(readLimit))
 
 	stream := ins.Stream(r)
 	if _, err := stream.Collect(); err != nil {

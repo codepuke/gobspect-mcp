@@ -55,18 +55,6 @@ func TestHandleSchema_NoInput(t *testing.T) {
 	}
 }
 
-func TestHandleSchema_TimeFormat(t *testing.T) {
-	in := tools.SchemaInput{File: fixturePath("simple_struct.gob"), TimeFormat: "2006-01-02"}
-	result, _, err := tools.HandleSchemaForTest(context.Background(), &mcp.CallToolRequest{}, in)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	text := result.Content[0].(*mcp.TextContent).Text
-	if !strings.Contains(text, "SimpleStruct") {
-		t.Errorf("expected type name in schema output, got: %s", text)
-	}
-}
-
 // callSchema invokes the schema handler directly via the exported type.
 func callSchema(in tools.SchemaInput) (*mcp.CallToolResult, any, error) {
 	s := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "0"}, nil)

@@ -37,18 +37,6 @@ func TestHandleTypes_Base64(t *testing.T) {
 	}
 }
 
-func TestHandleTypes_TimeFormat(t *testing.T) {
-	in := tools.TypesInput{File: fixturePath("simple_struct.gob"), TimeFormat: "2006-01-02"}
-	result, _, err := tools.HandleTypesForTest(context.Background(), &mcp.CallToolRequest{}, in)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	text := result.Content[0].(*mcp.TextContent).Text
-	if !strings.Contains(text, "SimpleStruct") {
-		t.Errorf("expected type name in types output, got: %s", text)
-	}
-}
-
 func TestHandleTypes_MultiValue(t *testing.T) {
 	in := tools.TypesInput{File: fixturePath("multi_value.gob")}
 	result, _, err := tools.HandleTypesForTest(context.Background(), &mcp.CallToolRequest{}, in)

@@ -324,7 +324,13 @@ type Time    // GobEncoder
 
 Types annotated `// GobEncoder` (or `// BinaryMarshaler`) are opaque — the library auto-decodes common ones (`time.Time`, `math/big.Int`, `math/big.Float`, `math/big.Rat`, `uuid.UUID`, `decimal.Decimal`, `netip.Addr`, `netip.Prefix`, `netip.AddrPort`). A `?` after the type name in decoded output, as in `(time.Time?)`, marks a value whose decoder was chosen from its bytes because gob sent no type name.
 
-Optional parameters: `time_format` (Go time layout, default RFC3339Nano), `read_limit`, `output_limit`.
+Optional parameters: `read_limit`, `output_limit`.
+
+Since v0.4.1, `gob_schema` and `gob_types` no longer take `time_format`: their output holds no time values, so it never had an effect. The server rejects any argument a tool does not declare, so a caller that still sends it gets an error instead of a result:
+
+```text
+validating "arguments": validating root: unexpected additional properties ["time_format"]
+```
 
 ---
 
@@ -336,7 +342,7 @@ Return type metadata as a JSON array. For programmatic inspection of field IDs a
 { "file": "/data/orders.gob" }
 ```
 
-Optional parameters: `time_format`, `read_limit`, `output_limit`.
+Optional parameters: `read_limit`, `output_limit`.
 
 ---
 

@@ -42,9 +42,7 @@ than the declaration order of the original Go source. Types marked
 `// GobEncoder` are opaque; see
 [Opaque type decoding](/docs/gobspect/opaque-types).
 
-| Parameter | Default | Description |
-|---|---|---|
-| `time_format` | RFC3339Nano | Go time layout for `time.Time` values |
+`gob_schema` takes no parameters beyond the shared ones.
 
 ## `gob_types`
 
@@ -56,11 +54,7 @@ programmatically; use `gob_schema` when a human or an assistant is reading it.
 { "file": "/data/orders.gob" }
 ```
 
-| Parameter | Default | Description |
-|---|---|---|
-| `time_format` | RFC3339Nano | Go time layout for `time.Time` values |
-
-Because the response is one JSON document, it cannot be truncated to fit
+`gob_types` takes no parameters beyond the shared ones. Because the response is one JSON document, it cannot be truncated to fit
 `output_limit` — an oversized result is an error instead.
 
 ## `gob_decode`
