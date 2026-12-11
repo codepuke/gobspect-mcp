@@ -97,7 +97,7 @@ Filters narrow a slice, array, or map. They apply to the elements, not the conta
 |--------|------------------------|
 | `[Field!]` | `Field` is present and non-zero (gob omits zero-value fields) |
 | `[Field!!]` | `Field` is absent |
-| `[Field=pattern]` | `Field` is a string matching the glob (`*` = any, `?` = one char) |
+| `[Field=pattern]` | `Field` is a string matching the glob (`*` = any run, including `/`; `?` = one char; `"[a-z]"` = a class, quoted) |
 | `[Field!=pattern]` | `Field` is a string NOT matching the glob |
 | `[Field~pattern]` | `Field` is a slice/array/map containing a matching string |
 | `[Field!~pattern]` | `Field` is a collection NOT containing a matching string |
@@ -176,8 +176,8 @@ Key parameters:
 | `index` | all values | `*int`: which top-level value to use |
 | `limit` | 0 (no limit) | Stop after N results |
 | `offset` | 0 | Skip first N results |
-| `sort` | `""` | Comma-separated field names |
-| `sort_desc` | false | Reverse sort order |
+| `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
+| `sort_desc` | false | Sort keys without an `:asc`/`:desc` suffix in descending order |
 | `sort_fold` | false | Case-insensitive string sort |
 | `sort_drop_missing` | false | Exclude rows missing all sort keys |
 | `raw` | false | Omit quotes for top-level string results |
@@ -185,11 +185,12 @@ Key parameters:
 | `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, `literal` |
 | `max_bytes` | 64 | Truncation limit; 0 = no limit |
 | `null_on_miss` | false | Return `"null"` instead of error on no match |
+| `large_ints` | `"numbers"` | JSON rendering of integers beyond ±(2^53−1), which JavaScript rounds: `numbers` or `strings` (json only) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` |
 | `read_limit` | 64 MiB | Max decompressed input bytes |
 | `output_limit` | 1 MiB | Max response bytes before truncation |
 
-**JSON output** is newline-delimited (one JSON object per result line). Use `format: "json"` when the user wants to pipe results or inspect the AST.
+**JSON output** is one JSON document per result, not an array: indented by default, one line each with `compact: true`. Use `format: "json"` when the user wants to pipe results or inspect the AST.
 
 ### gob_tabular
 
@@ -200,7 +201,10 @@ Key parameters (in addition to the shared ones above):
 |-----------|---------|-------|
 | `format` | `"csv"` | `"csv"` or `"tsv"` |
 | `no_headers` | false | Suppress header row |
+| `csv_safe` | false | Prefix cells a spreadsheet would run as formulas (starting with `=`, `+`, `-`, `@`, tab or carriage return) with `'`; plain numbers such as `-5` are left alone |
 | `hetero` | `"first"` | Mixed-type handling (see below) |
+
+TSV output escapes tab, newline, carriage return and backslash inside a cell as `\t`, `\n`, `\r`, `\\`, so each row is one line. Set `csv_safe: true` when the user will open the output in a spreadsheet.
 
 **Heterogeneous mode** — when the query matches structs of different Go types:
 | Mode | Behavior |
@@ -256,8 +260,9 @@ gob_schema(data: "Ag8BBf8C...")
 
 ## Common pitfalls
 
-- **gob omits zero-value fields on the wire.** `[Field!]` tests for presence; a missing field was zero when encoded.
+- **gob omits zero-value fields on the wire.** `[Field!]` tests for presence; a missing field was zero when encoded. So on struct records `[Enabled==false]` and `[Count==0]` never match: use `[Enabled!!]` / `[Count!!]` instead. Map records keep every entry, so `==false` works on them.
 - **`query.Parse` panics on invalid paths.** The server catches this and returns a tool error — look for `"invalid query expression"` in error messages.
 - **Map keys must be strings.** `map[int]T` entries are not navigable by path; use `*` to expand and filter instead.
-- **Opaque types** (anything implementing `GobEncoder`) appear as their type name with raw hex bytes unless the library has a built-in decoder. Common built-ins: `time.Time`, `math/big.Int`, `math/big.Float`, `math/big.Rat`, `uuid.UUID`, `decimal.Decimal`.
+- **Opaque types** (anything implementing `GobEncoder` or `BinaryMarshaler`) appear as their type name with raw hex bytes unless the library has a built-in decoder. Built-ins: `time.Time`, `math/big.Int`, `math/big.Float`, `math/big.Rat`, `uuid.UUID` (google, gofrs), `decimal.Decimal` (shopspring), `netip.Addr`, `netip.Prefix`, `netip.AddrPort`.
+- **A `?` after an opaque type name** — `(time.Time?) 2024-01-02T…` — means gob sent no type name (pointer fields, map entries and slice elements often arrive unnamed), so the decoder was chosen by recognizing the bytes. It is very likely right, but it is a guess.
 - **Large results:** use `limit` to bound output for LLM consumption.

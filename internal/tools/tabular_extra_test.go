@@ -86,7 +86,7 @@ func TestTabularCellString(t *testing.T) {
 	assert.Equal(t, "false", fn(gobspect.BoolValue{V: false}))
 	assert.Equal(t, "", fn(gobspect.NilValue{}))
 	assert.Equal(t, "deadbeef", fn(gobspect.BytesValue{V: []byte{0xde, 0xad, 0xbe, 0xef}}))
-	assert.Equal(t, "(opaque)", fn(gobspect.OpaqueValue{}))
+	assert.Equal(t, "(Foo) cafe", fn(gobspect.OpaqueValue{TypeName: "Foo", Raw: []byte{0xca, 0xfe}}))
 	assert.Equal(t, "decoded", fn(gobspect.OpaqueValue{Decoded: "decoded"}))
 	assert.Equal(t, "hello", fn(gobspect.InterfaceValue{Value: gobspect.StringValue{V: "hello"}}))
 	assert.Equal(t, "(struct)", fn(gobspect.StructValue{}))

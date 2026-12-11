@@ -27,7 +27,7 @@ to install it and wire it into a client.
 |---|---|
 | `gob_schema` | Print the Go-style type declarations embedded in the stream |
 | `gob_types` | Return the same type metadata as a JSON array, for programmatic use |
-| `gob_decode` | Decode and query values, rendered as pretty text or newline-delimited JSON |
+| `gob_decode` | Decode and query values, rendered as pretty text or a sequence of JSON documents |
 | `gob_tabular` | Decode and query values, rendered as CSV or TSV rows |
 | `gob_keys` | List the navigable keys at a path, as a JSON string array |
 

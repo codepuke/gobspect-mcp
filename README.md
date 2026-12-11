@@ -322,7 +322,7 @@ type Decimal // GobEncoder
 type Time    // GobEncoder
 ```
 
-Types annotated `// GobEncoder` are opaque — the library auto-decodes common ones (`time.Time`, `math/big.Int`, `math/big.Float`, `math/big.Rat`, `uuid.UUID`, `decimal.Decimal`).
+Types annotated `// GobEncoder` (or `// BinaryMarshaler`) are opaque — the library auto-decodes common ones (`time.Time`, `math/big.Int`, `math/big.Float`, `math/big.Rat`, `uuid.UUID`, `decimal.Decimal`, `netip.Addr`, `netip.Prefix`, `netip.AddrPort`). A `?` after the type name in decoded output, as in `(time.Time?)`, marks a value whose decoder was chosen from its bytes because gob sent no type name.
 
 Optional parameters: `time_format` (Go time layout, default RFC3339Nano), `read_limit`, `output_limit`.
 
@@ -352,8 +352,8 @@ Decode and query values. The most versatile tool.
 | `index` | all | Which top-level value to use (0-based); omit for all |
 | `limit` | 0 | Stop after N results (0 = no limit) |
 | `offset` | 0 | Skip first N results |
-| `sort` | `""` | Comma-separated field names to sort by |
-| `sort_desc` | false | Reverse sort order |
+| `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
+| `sort_desc` | false | Sort keys without an `:asc`/`:desc` suffix in descending order |
 | `sort_fold` | false | Case-insensitive string sort |
 | `sort_drop_missing` | false | Exclude rows missing all sort keys |
 | `raw` | false | Omit quotes for top-level string values |
@@ -361,11 +361,12 @@ Decode and query values. The most versatile tool.
 | `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, `literal` |
 | `max_bytes` | 64 | Truncation limit for byte slices (0 = no limit) |
 | `null_on_miss` | false | Emit `null` instead of an error when the query matches nothing (no effect when `query` is empty) |
+| `large_ints` | `"numbers"` | JSON rendering of integers beyond ±(2^53−1), which JavaScript rounds: `numbers` or `strings` (json only) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` |
 | `read_limit` | 64 MiB | Max decompressed input bytes |
 | `output_limit` | 1 MiB | Max response bytes |
 
-JSON output is **newline-delimited** (one object per line), not a JSON array.
+JSON output is a sequence of JSON documents, one per result, not a JSON array. Each is indented over several lines; with `compact` each is a single line (JSON Lines).
 
 ---
 
@@ -379,12 +380,13 @@ Export values as CSV or TSV.
 | `query` | `""` | Path expression (empty = entire value) |
 | `format` | `"csv"` | `"csv"` or `"tsv"` |
 | `no_headers` | false | Suppress the header row |
+| `csv_safe` | false | Prefix cells a spreadsheet would run as formulas (starting with `=`, `+`, `-`, `@`, tab or carriage return) with `'`; plain numbers such as `-5` are left alone |
 | `hetero` | `"first"` | Mixed-type handling (see below) |
 | `index` | all | Which top-level value to use (0-based); omit for all |
 | `limit` | 0 | Stop after N results (0 = no limit) |
 | `offset` | 0 | Skip first N results |
-| `sort` | `""` | Comma-separated field names to sort by |
-| `sort_desc` | false | Reverse sort order |
+| `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
+| `sort_desc` | false | Sort keys without an `:asc`/`:desc` suffix in descending order |
 | `sort_fold` | false | Case-insensitive string sort |
 | `sort_drop_missing` | false | Exclude rows missing all sort keys |
 | `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, `literal` |

@@ -16,7 +16,7 @@ import (
 // module version of its own. It must equal the repository tag it ships in;
 // TestVersionMatchesGitTag enforces that. It is independent of the gobspect
 // version in go.mod — either can need a patch the other does not.
-const version = "0.3.1"
+const version = "0.4.0"
 
 // serverVersion prefers the module version the toolchain stamps into a binary
 // installed with `go install ...@vX.Y.Z`, which is read from the tag and so

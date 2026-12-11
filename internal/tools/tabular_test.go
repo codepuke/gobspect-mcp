@@ -162,3 +162,29 @@ func TestHandleTabular_PartitionMatchesGQ(t *testing.T) {
 	})
 	assert.Equal(t, string(want), got)
 }
+
+type note struct{ Text string }
+
+func TestHandleTabular_TSVEscapes(t *testing.T) {
+	data := encodeGob(t, note{Text: "a\tb\nc"})
+	out := callTabular(t, tools.TabularInput{Data: data, Format: "tsv", NoHeaders: true})
+	assert.Equal(t, `a\tb\nc`+"\n", out, "a tab or newline in a cell must not split the row")
+}
+
+func TestHandleTabular_CSVSafe(t *testing.T) {
+	data := encodeGob(t, note{Text: "=1+1"})
+	tests := []struct {
+		name    string
+		csvSafe bool
+		want    string
+	}{
+		{"off", false, "=1+1\n"},
+		{"on", true, "'=1+1\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := callTabular(t, tools.TabularInput{Data: data, NoHeaders: true, CSVSafe: tt.csvSafe})
+			assert.Equal(t, tt.want, out)
+		})
+	}
+}

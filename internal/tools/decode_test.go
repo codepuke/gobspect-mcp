@@ -288,3 +288,48 @@ func TestHandleDecode_RawUnwrapsInterfaces(t *testing.T) {
 		assert.Equal(t, "hello\n", buf.String(), "raw mode must unwrap every interface layer")
 	})
 }
+
+type bigCounter struct{ N uint64 }
+
+func TestHandleDecode_LargeInts(t *testing.T) {
+	data := encodeGob(t, bigCounter{N: 1<<63 + 1})
+	tests := []struct {
+		name      string
+		largeInts string
+		want      string
+	}{
+		{"default is a number", "", `"v": 9223372036854775809`},
+		{"numbers", "numbers", `"v": 9223372036854775809`},
+		{"strings", "strings", `"v": "9223372036854775809"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out := callDecode(t, tools.DecodeInput{Data: data, Format: "json", LargeInts: tt.largeInts})
+			assert.Contains(t, out, tt.want)
+		})
+	}
+}
+
+func TestHandleDecode_LargeIntsErrors(t *testing.T) {
+	data := encodeGob(t, bigCounter{N: 1})
+	tests := []struct {
+		name string
+		in   tools.DecodeInput
+	}{
+		{"unknown value", tools.DecodeInput{Data: data, Format: "json", LargeInts: "bigint"}},
+		{"strings needs json", tools.DecodeInput{Data: data, LargeInts: "strings"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, err := tools.HandleDecodeForTest(context.Background(), &mcp.CallToolRequest{}, tt.in)
+			assert.Error(t, err)
+		})
+	}
+}
+
+func TestHandleDecode_SortPathWithDirection(t *testing.T) {
+	out := callDecode(t, tools.DecodeInput{File: fixturePath("multi_value.gob"), Sort: "Name:desc", Format: "json", Compact: true})
+	c, b, a := strings.Index(out, "charlie"), strings.Index(out, "bob"), strings.Index(out, "alice")
+	require.True(t, c >= 0 && b >= 0 && a >= 0, "all names present: %s", out)
+	assert.True(t, c < b && b < a, "descending by Name: %s", out)
+}

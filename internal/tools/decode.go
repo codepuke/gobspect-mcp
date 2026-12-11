@@ -22,13 +22,14 @@ type DecodeInput struct {
 	Index           *int   `json:"index,omitempty"             jsonschema:"Return only the Nth top-level value (0-based); omit for all"`
 	Offset          int    `json:"offset,omitempty"            jsonschema:"Skip the first N results"`
 	Limit           int    `json:"limit,omitempty"             jsonschema:"Stop after N results (0 = no limit)"`
-	Sort            string `json:"sort,omitempty"              jsonschema:"Comma-separated field names to sort by"`
-	SortDesc        bool   `json:"sort_desc,omitempty"         jsonschema:"Reverse sort order"`
+	Sort            string `json:"sort,omitempty"              jsonschema:"Comma-separated sort keys: query paths (e.g. Name or Address.Zip), each optionally suffixed :asc or :desc"`
+	SortDesc        bool   `json:"sort_desc,omitempty"         jsonschema:"Sort keys without an :asc/:desc suffix descending"`
 	SortFold        bool   `json:"sort_fold,omitempty"         jsonschema:"Case-insensitive string comparison in sort"`
 	SortDropMissing bool   `json:"sort_drop_missing,omitempty" jsonschema:"Exclude rows missing all sort keys"`
 	Raw             bool   `json:"raw,omitempty"               jsonschema:"For string results, omit surrounding quotes"`
 	Compact         bool   `json:"compact,omitempty"           jsonschema:"Compact JSON output (no indentation)"`
 	NullOnMiss      bool   `json:"null_on_miss,omitempty"      jsonschema:"Emit null instead of an error when the query path is not found"`
+	LargeInts       string `json:"large_ints,omitempty"        jsonschema:"JSON rendering of integers beyond +/-(2^53-1), which JavaScript rounds: numbers (default) or strings"`
 	TimeFormat      string `json:"time_format,omitempty"       jsonschema:"Go time layout for time.Time values (default: RFC3339Nano)"`
 	Bytes           string `json:"bytes,omitempty"             jsonschema:"Byte rendering: hex (default), base64, or literal"`
 	MaxBytes        *int   `json:"max_bytes,omitempty"         jsonschema:"Truncation limit for byte slices (0 = no limit; default 64)"`
@@ -63,6 +64,15 @@ func handleDecode(_ context.Context, _ *mcp.CallToolRequest, in DecodeInput) (*m
 		return nil, nil, fmt.Errorf("unknown format %q; use pretty or json", format)
 	}
 	renderFormat, _ := gq.ParseFormat(format)
+	switch in.LargeInts {
+	case "", "numbers":
+	case "strings":
+		if format != "json" {
+			return nil, nil, fmt.Errorf("large_ints applies only to json output")
+		}
+	default:
+		return nil, nil, fmt.Errorf("unknown large_ints value %q; use numbers or strings", in.LargeInts)
+	}
 	if in.Index != nil && *in.Index < 0 {
 		return nil, nil, fmt.Errorf("index must be non-negative")
 	}
@@ -91,7 +101,7 @@ func handleDecode(_ context.Context, _ *mcp.CallToolRequest, in DecodeInput) (*m
 
 	var sortSpec sortval.SortSpec
 	if in.Sort != "" {
-		sortSpec, err = sortval.ParseSortSpec(in.Sort, in.SortDesc, in.SortFold, in.SortDropMissing)
+		sortSpec, err = sortval.ParseSortSpec(in.Sort, sortval.ParseOptions{Desc: in.SortDesc, Comparer: gobspect.Comparer{Fold: in.SortFold}, DropMissing: in.SortDropMissing})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -121,6 +131,9 @@ func handleDecode(_ context.Context, _ *mcp.CallToolRequest, in DecodeInput) (*m
 		Raw:           in.Raw,
 		Compact:       in.Compact,
 		FormatOptions: fmtOpts,
+	}
+	if in.LargeInts == "strings" {
+		renderOpts.JSONOptions = append(renderOpts.JSONOptions, gobspect.WithLargeIntsAsStrings(true))
 	}
 
 	// Each result is rendered into a scratch buffer first, so the output limit

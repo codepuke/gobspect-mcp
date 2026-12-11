@@ -75,8 +75,8 @@ purpose tool; the others are specializations of it.
 | `index` | all | Use only the Nth top-level value (0-based); omit for all |
 | `offset` | `0` | Skip the first N results |
 | `limit` | `0` | Stop after N results (0 = no limit) |
-| `sort` | `""` | Comma-separated field names to sort by |
-| `sort_desc` | `false` | Reverse the sort order |
+| `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
+| `sort_desc` | `false` | Sort keys without an `:asc`/`:desc` suffix in descending order |
 | `sort_fold` | `false` | Case-insensitive string comparison when sorting |
 | `sort_drop_missing` | `false` | Exclude rows missing all sort keys |
 | `raw` | `false` | For string results, omit the surrounding quotes |
@@ -84,11 +84,13 @@ purpose tool; the others are specializations of it.
 | `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, or `literal` |
 | `max_bytes` | `64` | Truncation limit for byte slices (0 = no limit) |
 | `null_on_miss` | `false` | Emit `null` instead of erroring when the query matches nothing |
+| `large_ints` | `"numbers"` | JSON rendering of integers beyond ±(2^53−1), which JavaScript rounds: `numbers` or `strings` (json only) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` values |
 
-With `format: "json"` the output is **newline-delimited JSON** — one document
-per line — not a JSON array. Each result is a separate value, so there is no
-enclosing bracket to parse.
+With `format: "json"` the output is a **sequence of JSON documents**, one per
+result, not a JSON array, so there is no enclosing bracket to parse. Each
+document is indented over several lines; with `compact` each is a single line
+(JSON Lines).
 
 `null_on_miss` only applies when `query` is non-empty. An empty query selects
 the whole value and can never miss, so the flag has no effect there.
@@ -106,17 +108,23 @@ projection has flattened the values into uniform columns.
 | `query` | `""` | Path expression; empty selects the entire value |
 | `format` | `"csv"` | `"csv"` or `"tsv"` |
 | `no_headers` | `false` | Suppress the header row |
+| `csv_safe` | `false` | Prefix cells a spreadsheet would run as formulas (starting with `=`, `+`, `-`, `@`, tab or carriage return) with `'`; plain numbers such as `-5` are left alone |
 | `hetero` | `"first"` | Mixed-type handling; see below |
 | `index` | all | Use only the Nth top-level value (0-based); omit for all |
 | `offset` | `0` | Skip the first N results |
 | `limit` | `0` | Stop after N results (0 = no limit) |
-| `sort` | `""` | Comma-separated field names to sort by |
-| `sort_desc` | `false` | Reverse the sort order |
+| `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
+| `sort_desc` | `false` | Sort keys without an `:asc`/`:desc` suffix in descending order |
 | `sort_fold` | `false` | Case-insensitive string comparison when sorting |
 | `sort_drop_missing` | `false` | Exclude rows missing all sort keys |
 | `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, or `literal` |
 | `max_bytes` | `64` | Truncation limit for byte slices (0 = no limit) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` values |
+
+TSV output escapes rather than quotes: a tab, newline, carriage return or
+backslash inside a cell is written as `\t`, `\n`, `\r` or `\\`, so every row
+stays on one line. Turn on `csv_safe` when the output may be opened in a
+spreadsheet; leave it off when a program needs the exact cell text.
 
 Note that `gob_tabular` is not simply `gob_decode` with a different renderer.
 It has no `raw`, `compact`, or `null_on_miss` — none of them have a meaning

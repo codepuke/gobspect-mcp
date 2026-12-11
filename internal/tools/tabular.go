@@ -22,11 +22,12 @@ type TabularInput struct {
 	Index           *int   `json:"index,omitempty"             jsonschema:"Use only the Nth top-level value (0-based); omit for all"`
 	Offset          int    `json:"offset,omitempty"            jsonschema:"Skip the first N results"`
 	Limit           int    `json:"limit,omitempty"             jsonschema:"Stop after N results (0 = no limit)"`
-	Sort            string `json:"sort,omitempty"              jsonschema:"Comma-separated field names to sort by"`
-	SortDesc        bool   `json:"sort_desc,omitempty"         jsonschema:"Reverse sort order"`
+	Sort            string `json:"sort,omitempty"              jsonschema:"Comma-separated sort keys: query paths (e.g. Name or Address.Zip), each optionally suffixed :asc or :desc"`
+	SortDesc        bool   `json:"sort_desc,omitempty"         jsonschema:"Sort keys without an :asc/:desc suffix descending"`
 	SortFold        bool   `json:"sort_fold,omitempty"         jsonschema:"Case-insensitive string comparison in sort"`
 	SortDropMissing bool   `json:"sort_drop_missing,omitempty" jsonschema:"Exclude rows missing all sort keys"`
 	NoHeaders       bool   `json:"no_headers,omitempty"        jsonschema:"Suppress the header row"`
+	CSVSafe         bool   `json:"csv_safe,omitempty"          jsonschema:"Prefix cells a spreadsheet would run as formulas (starting with = + - @ tab or CR) with a single quote"`
 	Hetero          string `json:"hetero,omitempty"            jsonschema:"Heterogeneous-type handling: first (default), reject, union, or partition"`
 	Bytes           string `json:"bytes,omitempty"             jsonschema:"Byte rendering: hex (default), base64, or literal"`
 	MaxBytes        *int   `json:"max_bytes,omitempty"         jsonschema:"Truncation limit for byte slices (0 = no limit; default 64)"`
@@ -94,15 +95,15 @@ func handleTabular(_ context.Context, _ *mcp.CallToolRequest, in TabularInput) (
 
 	var spec sortval.SortSpec
 	if in.Sort != "" {
-		spec, err = sortval.ParseSortSpec(in.Sort, in.SortDesc, in.SortFold, in.SortDropMissing)
+		spec, err = sortval.ParseSortSpec(in.Sort, sortval.ParseOptions{Desc: in.SortDesc, Comparer: gobspect.Comparer{Fold: in.SortFold}, DropMissing: in.SortDropMissing})
 		if err != nil {
 			return nil, nil, err
 		}
 	}
 
-	delim := rune(',')
+	tabFormat := tabular.CSV
 	if format == "tsv" {
-		delim = '\t'
+		tabFormat = tabular.TSV
 	}
 
 	stream := ins.Stream(r)
@@ -110,7 +111,8 @@ func handleTabular(_ context.Context, _ *mcp.CallToolRequest, in TabularInput) (
 	// limit is enforced on its writer and the result trimmed to a whole line.
 	buf := &capWriter{limit: outputLimit}
 	tp := tabular.NewPrinter(buf,
-		tabular.WithDelimiter(delim),
+		tabular.WithFormat(tabFormat),
+		tabular.WithFormulaGuard(in.CSVSafe),
 		tabular.WithNoHeaders(in.NoHeaders),
 		tabular.WithStream(stream),
 		tabular.WithBytesFormat(bytesFormat),

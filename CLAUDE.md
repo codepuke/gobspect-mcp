@@ -106,4 +106,5 @@ To cut a release:
 - For `gob_tabular`, the `hetero` mode (first/reject/union/partition) follows the exact semantics documented in the gq README and the `gobspect/tabular` package. `gq.RunTabular` reads the printer's mode and sorts per struct-type partition in `partition` mode — do not sort globally before it.
 - `query.Parse` panics on syntactically invalid expressions in the convenience functions (`Get`, `All`). Always use `query.Parse` + `query.AllPath`/`query.GetPath` in tool handlers so errors surface as tool errors, not panics.
 - The `version` const in `cmd/gobspect-mcp/main.go` is not derived from the tag, and `TestVersionMatchesGitTag` only catches a mismatch once the tag exists. See "Releasing" above before tagging.
+- Always update `skill/SKILL.md` with latest functionality after completing any changes to the code.
 - Output size: tools collect results in memory. `output_limit` bounds the response, but `limit` is still the better tool for LLM callers — it bounds the work, not just the text.
