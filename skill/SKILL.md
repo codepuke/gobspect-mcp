@@ -35,7 +35,7 @@ Every tool accepts **exactly one** of:
 - `data` (string): the raw gob bytes encoded as **standard base64** (RFC 4648, padding optional).
 - `file` (string): absolute path to a `.gob` file on the filesystem the server can read.
 
-Providing both, or neither, is an error.
+Providing both, or neither, is an error. Every tool also rejects an argument it does not declare: `gob_schema` and `gob_types` take only `data`/`file`, `read_limit` and `output_limit` (no `time_format`).
 
 **To base64-encode a file for inline use:**
 ```bash
@@ -71,11 +71,13 @@ Pass `/data/orders.gob.gz` directly — no need to decompress first. A gzipped f
 3. **`gob_decode`** — extract values, optionally filtered by a query path.
 4. **`gob_tabular`** — when the user wants structured rows for analysis or copy-paste.
 
+**Mind the stream's shape.** Most gob streams are a sequence of top-level records, and every query runs against each top-level value in turn. When `gob_schema` shows one record type (say `Order`) and `gob_keys` with no query returns that type's fields, query the fields directly: `Customer`, `[Status=shipped]`. Only when the top-level value is a wrapper struct holding the records do you navigate into it first (`Orders.*.Customer`).
+
 ---
 
 ## Query syntax
 
-Path expressions are **dot-separated segments**. A leading `.` is optional (`.Field` and `Field` are equivalent).
+Path expressions are **dot-separated segments**, in the same language as gq (full reference: https://github.com/codepuke/gobspect/blob/main/cmd/gq/docs/01-query-language.md). A leading `.` is optional (`.Field` and `Field` are equivalent), and no shell quoting is needed.
 
 ### Navigation segments
 
@@ -99,13 +101,15 @@ Filters narrow a slice, array, or map. They apply to the elements, not the conta
 | `[Field!!]` | `Field` is absent |
 | `[Field=pattern]` | `Field` is a string matching the glob (`*` = any run, including `/`; `?` = one char; `"[a-z]"` = a class, quoted) |
 | `[Field!=pattern]` | `Field` is a string NOT matching the glob |
-| `[Field~pattern]` | `Field` is a slice/array/map containing a matching string |
-| `[Field!~pattern]` | `Field` is a collection NOT containing a matching string |
+| `[Field~pattern]` | `Field` is a slice/array with a matching string element, or a map with a matching string **key** (values are not tested) |
+| `[Field!~pattern]` | `Field` is a collection with no matching string element or key |
 | `[Field==value]` | `Field` is a number equal to `value` (also `<`, `>`, `<=`, `>=`) |
 | `[Field==true]` | `Field` is a bool equal to `true` or `false` |
 | `[F1=a]\|[F2=b]` | OR of two conditions |
 
 **Tip:** Use `[Field=?*]` (not `[Field=*]`) to require a non-empty string — `?` demands at least one character.
+
+**Misses are errors.** A query that matches nothing in any value (a missing field, an index past the end, a filter nothing passes) returns `path "…" not found` from `gob_decode` and `gob_keys`, unless `gob_decode`'s `null_on_miss` is set. `gob_tabular` returns an empty response instead. A fan-out that matches some values succeeds.
 
 ### Field projections
 
@@ -113,12 +117,12 @@ Filters narrow a slice, array, or map. They apply to the elements, not the conta
 
 Use `/` for nested fields within a projection: `Address/Zip` projects the `Zip` field of a nested `Address` struct (the output column name is `Zip`).
 
-```
+```text
 # Field projection in gob_decode
-gob_decode(file: "…", query: "Orders.*.Customer,Total")
+gob_decode(file: "…", query: "ID,Customer,Status")
 
 # Projection in gob_tabular — defines the CSV columns
-gob_tabular(file: "…", query: "Items.*.SKU,Price,Address/Zip")
+gob_tabular(file: "…", query: "Items.*.SKU,Price,Quantity")
 ```
 
 ---
@@ -130,26 +134,31 @@ gob_tabular(file: "…", query: "Items.*.SKU,Price,Address/Zip")
 Returns Go-style type declarations as plain text. Always start here for an unknown file.
 
 ```json
-{ "file": "/data/orders.gob" }
+{ "file": "/tmp/demo_data.gob" }
 ```
 
-Output example:
-```
+Output example (gq's demo stream, 1,500 top-level `Order` records):
+```text
 type LineItem struct {
-  Price     Decimal  // GobEncoder
+  Price     float
   Quantity  int
   SKU       string
 }
+
 type Order struct {
   Customer  string
   ID        uint
   Items     []LineItem
   PlacedAt  Time  // GobEncoder
+  Status    string
+  Tags      map[string]string
 }
+
+type Time // GobEncoder
 ```
 
-Types marked `// GobEncoder` are opaque (e.g. `time.Time`, `math/big.Int`, `decimal.Decimal`).
-The library decodes common standard-library types automatically.
+Types are sorted by name; a struct's fields are in Go declaration order. Types marked `// GobEncoder` or `// BinaryMarshaler` (`// TextMarshaler` in streams from before Go 1.26) are opaque (e.g. `time.Time`, `math/big.Int`, `decimal.Decimal`).
+The library decodes the common ones automatically (see Common pitfalls).
 
 ### gob_keys
 
@@ -157,10 +166,10 @@ Returns a JSON array of navigable keys at a path. Use this when you want to disc
 without reading the full schema, or to inspect a deeply nested node.
 
 ```json
-{ "file": "/data/orders.gob", "query": "Orders.0" }
+{ "file": "/tmp/demo_data.gob" }
 ```
 
-Returns: `["Customer", "ID", "Items", "PlacedAt"]`
+Returns: `["Customer","ID","Items","PlacedAt","Status","Tags"]`. With `"query": "Tags"` it returns that map's keys, `["region","source"]`, in stream order (random, for a Go map).
 
 `index` (default: 0) selects which top-level value to inspect.
 
@@ -211,7 +220,7 @@ TSV output escapes tab, newline, carriage return and backslash inside a cell as 
 |------|----------|
 | `first` | Silently skip rows whose type differs from the first row |
 | `reject` | Return an error on any type mismatch |
-| `union` | Grow headers when new columns appear; earlier rows get empty cells |
+| `union` | Buffer every row, then print one table with every column seen; rows get empty cells for columns their type lacks |
 | `partition` | Emit a blank line and a new header when the type changes; a `sort` orders rows within each partition |
 
 ### gob_types
@@ -220,37 +229,42 @@ Returns the full type metadata as a JSON array of `TypeInfo` objects. Use when y
 programmatic access to type IDs, field lists, and wire-format kinds.
 
 ```json
-{ "file": "/data/orders.gob" }
+{ "file": "/tmp/demo_data.gob" }
 ```
 
 ---
 
 ## Examples
 
-```
+These run on gq's demo stream, 1,500 top-level `Order` records:
+
+```text
 # What types are in this file?
-gob_schema(file: "/data/orders.gob")
+gob_schema(file: "/tmp/demo_data.gob")
 
 # Explore the first order's fields
-gob_keys(file: "/data/orders.gob", query: "Orders.0")
+gob_keys(file: "/tmp/demo_data.gob")
 
 # Print all customer names
-gob_decode(file: "/data/orders.gob", query: "Orders.*.Customer")
+gob_decode(file: "/tmp/demo_data.gob", query: "Customer")
 
-# First 10 orders with Status "shipped", sorted by total descending
+# The 10 most recent shipped orders
 gob_decode(
-  file: "/data/orders.gob",
-  query: "Orders[Status=shipped]",
-  sort: "Total",
+  file: "/tmp/demo_data.gob",
+  query: "[Status=shipped]",
+  sort: "PlacedAt",
   sort_desc: true,
   limit: 10
 )
 
 # Export line items as CSV, columns: SKU, Price, Quantity
-gob_tabular(file: "/data/orders.gob", query: "Orders.*.Items.*.SKU,Price,Quantity")
+gob_tabular(file: "/tmp/demo_data.gob", query: "Items.*.SKU,Price,Quantity")
+
+# SKUs of line items priced over 90
+gob_decode(file: "/tmp/demo_data.gob", query: "Items[Price>90].SKU")
 
 # Find any Price field anywhere in the tree
-gob_decode(file: "/data/orders.gob", query: "..Price")
+gob_decode(file: "/tmp/demo_data.gob", query: "..Price")
 
 # Inline base64 data
 gob_schema(data: "Ag8BBf8C...")
@@ -261,8 +275,8 @@ gob_schema(data: "Ag8BBf8C...")
 ## Common pitfalls
 
 - **gob omits zero-value fields on the wire.** `[Field!]` tests for presence; a missing field was zero when encoded. So on struct records `[Enabled==false]` and `[Count==0]` never match: use `[Enabled!!]` / `[Count!!]` instead. Map records keep every entry, so `==false` works on them.
-- **`query.Parse` panics on invalid paths.** The server catches this and returns a tool error — look for `"invalid query expression"` in error messages.
+- **Invalid paths are tool errors**, starting `invalid query expression`, with the position of the problem.
 - **Map keys must be strings.** `map[int]T` entries are not navigable by path; use `*` to expand and filter instead.
-- **Opaque types** (anything implementing `GobEncoder` or `BinaryMarshaler`) appear as their type name with raw hex bytes unless the library has a built-in decoder. Built-ins: `time.Time`, `math/big.Int`, `math/big.Float`, `math/big.Rat`, `uuid.UUID` (google, gofrs), `decimal.Decimal` (shopspring), `netip.Addr`, `netip.Prefix`, `netip.AddrPort`.
+- **Opaque types** (anything implementing `GobEncoder` or `BinaryMarshaler`) appear as their type name with raw hex bytes unless the library has a built-in decoder. Built-ins: `time.Time`, `math/big.Int`, `math/big.Float`, `math/big.Rat`, `uuid.UUID` (google, gofrs, satori), `decimal.Decimal` (shopspring), `netip.Addr`, `netip.Prefix`, `netip.AddrPort`.
 - **A `?` after an opaque type name** — `(time.Time?) 2024-01-02T…` — means gob sent no type name (pointer fields, map entries and slice elements often arrive unnamed), so the decoder was chosen by recognizing the bytes. It is very likely right, but it is a guess.
 - **Large results:** use `limit` to bound output for LLM consumption.
