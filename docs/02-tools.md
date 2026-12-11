@@ -5,9 +5,19 @@ title: Tools and Queries
 # Tools and queries
 
 Every tool takes exactly one of `data` (standard base64) or `file` (an
-absolute path), plus `read_limit` and `output_limit`. Those shared parameters
-are described in [Overview](/docs/gobspect-mcp/overview) and are not repeated
-in each table below.
+absolute path), described in [Input convention](00-overview.md#input-convention),
+plus `read_limit` and `output_limit`, described in
+[Resource limits](#resource-limits) below. The tables leave these shared
+parameters out. A tool rejects any argument it does not declare, so a
+misspelled parameter is an error rather than a silent no-op.
+
+The examples run on the demo stream from gq's
+[Getting sample data](https://github.com/codepuke/gobspect/blob/main/cmd/gq/docs/00-overview.md#getting-sample-data),
+1,500 top-level `Order` records, written to `/tmp/demo_data.gob`:
+
+```sh
+go run github.com/codepuke/gobspect/cmd/demo@latest /tmp/demo_data.gob
+```
 
 ## `gob_schema`
 
@@ -16,12 +26,12 @@ right first call on a file you know nothing about: the names it returns are
 the vocabulary every query path is built from.
 
 ```json
-{ "file": "/data/orders.gob" }
+{ "file": "/tmp/demo_data.gob" }
 ```
 
-```
+```text
 type LineItem struct {
-  Price     Decimal  // GobEncoder
+  Price     float
   Quantity  int
   SKU       string
 }
@@ -31,36 +41,60 @@ type Order struct {
   ID        uint
   Items     []LineItem
   PlacedAt  Time  // GobEncoder
+  Status    string
+  Tags      map[string]string
 }
 
-type Decimal // GobEncoder
-type Time    // GobEncoder
+type Time // GobEncoder
 ```
 
-Fields are listed in wire order, which is the encoder's field-ID order rather
-than the declaration order of the original Go source. Types marked
-`// GobEncoder` are opaque; see
-[Opaque type decoding](/docs/gobspect/opaque-types).
+Types are sorted by name. A struct's fields are listed in the order the stream
+defines them, which is the order the original Go struct declares them. Types
+marked `// GobEncoder` are opaque; see [Opaque types](00-overview.md#opaque-types).
 
 `gob_schema` takes no parameters beyond the shared ones.
 
 ## `gob_types`
 
-Returns the same type information as a JSON array, with field IDs and wire
-kinds exposed. Use it when something downstream needs to consume the shape
-programmatically; use `gob_schema` when a human or an assistant is reading it.
+Returns the type definitions as a JSON array: each type's ID, name and wire
+kind (`struct`, `slice`, `map`, `gob-encoder` and so on), with the type IDs
+its fields, elements and keys refer to. Use it when something downstream needs
+to consume the shape programmatically; use `gob_schema` when a human or an
+assistant is reading it.
 
 ```json
-{ "file": "/data/orders.gob" }
+{ "file": "/tmp/demo_data.gob" }
 ```
 
-`gob_types` takes no parameters beyond the shared ones. Because the response is one JSON document, it cannot be truncated to fit
-`output_limit` — an oversized result is an error instead.
+`gob_types` takes no parameters beyond the shared ones. Because the response
+is one JSON document, it cannot be truncated to fit `output_limit`; an
+oversized result is an error instead.
 
 ## `gob_decode`
 
 Decodes the stream and renders the values a query selects. This is the general
 purpose tool; the others are specializations of it.
+
+```json
+{ "file": "/tmp/demo_data.gob", "index": 0 }
+```
+
+```text
+Order{
+  Customer: "Bob"
+  ID: 1000
+  Items: []LineItem{
+    LineItem{
+      Price: 47.5
+      Quantity: 9
+      SKU: "D2"
+    }
+  }
+  PlacedAt: 2024-03-26T21:56:00Z
+  Status: "cancelled"
+  Tags: map[string]string{"region": "US", "source": "web"}
+}
+```
 
 | Parameter | Default | Description |
 |---|---|---|
@@ -97,6 +131,17 @@ just the size of the response, which `output_limit` alone does not.
 Renders selected values as CSV or TSV rows. Most useful after a field
 projection has flattened the values into uniform columns.
 
+```json
+{ "file": "/tmp/demo_data.gob", "query": "ID,Customer,PlacedAt", "limit": 3, "time_format": "2006-01-02" }
+```
+
+```text
+ID,Customer,PlacedAt
+1000,Bob,2024-03-26
+1001,Eve,2024-03-16
+1002,Charlie,2024-03-27
+```
+
 | Parameter | Default | Description |
 |---|---|---|
 | `query` | `""` | Path expression; empty selects the entire value |
@@ -121,9 +166,10 @@ stays on one line. Turn on `csv_safe` when the output may be opened in a
 spreadsheet; leave it off when a program needs the exact cell text.
 
 Note that `gob_tabular` is not simply `gob_decode` with a different renderer.
-It has no `raw`, `compact`, or `null_on_miss` — none of them have a meaning
-for tabular output — and its `format` selects `csv`/`tsv` rather than
-`pretty`/`json`.
+It has no `raw`, `compact`, or `null_on_miss`, since none of them have a
+meaning for tabular output, and its `format` selects `csv`/`tsv` rather than
+`pretty`/`json`. A query that matches nothing returns an empty response
+rather than an error.
 
 ### Heterogeneous types
 
@@ -134,14 +180,15 @@ set of columns. `hetero` decides what to do:
 |---|---|
 | `first` | Keep the first type matched; skip every row of a different type |
 | `reject` | Return an error on the first type mismatch |
-| `union` | Grow the header as new columns appear; earlier rows get empty cells |
-| `partition` | Start a new table — blank line, then a fresh header — whenever the type changes |
+| `union` | Buffer every row, then print one table whose header holds every column seen; rows get empty cells for the columns their type lacks |
+| `partition` | Start a new table (blank line, then a fresh header) whenever the type changes |
 
 `first` is the safe default for the common case where a stray value of another
 type would otherwise corrupt the columns. `reject` turns that silent skip into
 an error, which is what you want when uniformity is an assumption you would
 rather have checked. `union` and `partition` both keep everything, differing
-in whether you want one wide table or several narrow ones.
+in whether you want one wide table or several narrow ones. `union` holds every
+row in memory until the stream ends; the other modes stream.
 
 In `partition` mode, `sort` orders rows **within** each partition rather than
 across the whole result, so the row order matches the tables actually printed.
@@ -150,10 +197,10 @@ across the whole result, so the row order matches the tables actually printed.
 
 Returns the navigable keys at a path, as a JSON string array. For a struct,
 the field names; for a slice or array, index strings (`"0"`, `"1"`, …); for a
-`map[string]T`, the map keys.
+`map[string]T`, the map keys, in the order the stream holds them.
 
 This is the tool for walking an unfamiliar shape one level at a time, and the
-only way to discover map keys — a schema shows that a field is a
+only way to discover map keys: a schema shows that a field is a
 `map[string]T`, but not which keys a particular value holds.
 
 | Parameter | Default | Description |
@@ -165,126 +212,152 @@ only way to discover map keys — a schema shows that a field is a
 **`index` defaults differently here.** `gob_decode` and `gob_tabular` process
 every top-level value in the stream when `index` is omitted; `gob_keys`
 inspects only the first. A single set of keys is the useful answer for
-navigation, and a stream's values are usually the same type anyway — but it
+navigation, and a stream's values are usually the same type anyway, but it
 does mean one argument blob reused across tools will not mean the same thing
 in each.
 
 Like `gob_types`, this returns a single JSON document, so an oversized result
 is an error rather than a truncation.
 
-## Query syntax
+## Resource limits
 
-A query is a dot-separated sequence of path segments. A leading dot is
-optional: `.Orders.0` and `Orders.0` are the same path. An empty query
-resolves to the root value.
+All input to this server is untrusted, and the entire formatted result comes
+back as a single MCP text response. Both the bytes read and the bytes returned
+therefore have a ceiling. Every tool accepts both limits:
 
-### Navigation
+| Parameter | Default | Maximum | Bounds |
+|---|---|---|---|
+| `read_limit` | 64 MiB | 1 GiB | **Decompressed** bytes read from the input |
+| `output_limit` | 1 MiB | 16 MiB | Response bytes |
 
-| Segment | Navigates to |
+Both take a byte count: the defaults are `67108864` and `1048576`, the
+maximums `1073741824` and `16777216`.
+
+`read_limit` applies after decompression, which is the number that matters: a
+small compressed input can expand enormously, and capping the compressed size
+would not stop it.
+
+Zero is rejected for both. Unlimited is precisely the configuration these
+limits exist to prevent.
+
+### What happens at the output limit
+
+The tools differ, because their output has different natural boundaries:
+
+| Tool | Behavior at `output_limit` |
 |---|---|
-| `Field` | A named struct field, or the entry of a `map[string]T` with that key |
-| `0`, `42` | A slice or array element by index |
-| `-1`, `-2` | A slice or array element counted from the end; `-1` is the last |
-| `*` | Every element of a slice, array, or map |
-| `..Field` | Recursive descent: every node named `Field`, at any depth |
-| `..[Filter]` | Recursive descent keeping every node matching `Filter`, at any depth |
-| `A,B,C` | Field projection: an anonymous struct holding only those fields |
+| `gob_decode` | Stops between whole rendered values and appends a truncation notice |
+| `gob_tabular` | Trims to a whole line and appends a truncation notice |
+| `gob_schema` | Trims to a whole line and appends a truncation notice |
+| `gob_types` | Returns an error |
+| `gob_keys` | Returns an error |
 
-Out-of-range indices yield no match rather than an error. Interface values are
-unwrapped transparently at every step, so a `[]any` of structs navigates the
-same as a `[]Order`.
+`gob_types` and `gob_keys` each emit a single JSON document. Cutting one short
+would produce text that does not parse, so they refuse rather than truncate.
 
-### Filters
+When a response is truncated, raising `output_limit` is the last resort.
+Narrowing `query` or setting `limit` is better: those bound the work, not just
+the text, and they leave you with a result you can actually read.
 
-A filter segment keeps only the elements satisfying its condition:
+## Queries
 
-| Filter | Keeps elements where… |
+`gob_decode`, `gob_tabular` and `gob_keys` take a `query` in gq's query
+language, documented in full on gq's
+[Query language](https://github.com/codepuke/gobspect/blob/main/cmd/gq/docs/01-query-language.md)
+page. gq's examples start each query with a dot and quote it for the shell;
+here the query is a JSON string, so neither is needed: `Customer` and
+`.Customer` are the same path.
+
+The query runs against each top-level value in turn. In the demo stream those
+are the `Order` records, so `Customer` selects one name per order:
+
+| Query | Selects |
 |---|---|
-| `[Field!]` | `Field` is present |
-| `[Field!!]` | `Field` is absent |
-| `[Field=pattern]` | `Field` is a string matching the glob `pattern` |
-| `[Field!=pattern]` | `Field` is a string **not** matching the glob |
-| `[Field~pattern]` | `Field` is a collection containing a string matching the glob |
-| `[Field!~pattern]` | `Field` is a collection containing no matching string |
-| `[Field==value]` | `Field` is a number equal to `value`; also `<`, `>`, `<=`, `>=` |
-| `[Field==true]` | `Field` is the bool `true`; `false` works the same way |
-| `[F1=a]\|[F2=b]` | Either condition holds |
+| `""` (empty) | Every top-level value, whole |
+| `Customer` | A struct field, or the entry of a `map[string]T` with that key: `Tags.region` |
+| `Items.0`, `Items.-1` | A slice or array element by index; `-1` is the last |
+| `Items.*.Price` | `*` fans out over every element of a slice, array or map |
+| `..Price` | Recursive descent: every `Price` field at any depth |
+| `[Status=shipped]` | A filter: only the orders whose `Status` matches |
+| `ID,Customer,Status` | A projection: a struct holding just those fields, ready for `gob_tabular`; `Address/Zip` reaches into a nested struct |
 
-Globs follow `path.Match` semantics: `*` matches any run of characters,
-including none, and `?` matches exactly one. That makes `[Field=*]` match the
-empty string too, which is rarely what you want — use `[Field=?*]` to require
-a non-empty string.
+Filters, in brief:
 
-Comparison operators (`<`, `>`, `<=`, `>=`) apply to numbers only. `==` also
-accepts `true` and `false` for bool fields.
+- `[F=glob]` and `[F!=glob]` match a string field. In a glob, `*` matches any
+  run of characters, `/` included, `?` matches exactly one, and a quoted
+  pattern may use classes such as `"[A-C]*"`.
+- `[F~glob]` and `[F!~glob]` test a collection: the string elements of a slice
+  or array, or the **keys** of a map. `[Tags~reg*]` matches every demo order,
+  because each `Tags` map has the key `region`.
+- `[F==n]`, `<`, `>`, `<=` and `>=` compare a number; `==` also takes `true`
+  or `false`.
+- `[F!]` and `[F!!]` test whether a field is present or absent. gob omits a
+  struct field holding its zero value, so `[Count==0]` never matches a struct;
+  write `[Count!!]`.
+- `[a][b]` requires both; `[a]|[b]` requires either.
 
-When a pattern contains characters the parser would read as operators, wrap it
-in double quotes: `[Formula="a<b"]`.
+A query that matches nothing in any value, such as `Items.9` (no demo order
+has ten items), is an error, `path "Items.9" not found`, unless `gob_decode`'s
+`null_on_miss` is set. A fan-out that matches some values succeeds, so
+`Items.4.SKU` returns the fifth item's SKU from each order that has one.
 
-The `~` filter tests collection membership. It checks only the string entries
-of a slice, array, or map, silently skipping anything else, so
-`[Tags~prod*]` keeps elements whose `Tags` contains at least one string
-starting with `prod`.
+## A worked pass over an unknown file
 
-### Field projection
-
-A comma-separated list of names extracts a subset of a struct into a uniform
-anonymous struct. This is what turns a nested value tree into something with
-columns:
-
-```
-Orders.*.ID,Customer,Total
-```
-
-Within a projection, `/` reaches into a nested struct, and the column takes
-the last component's name:
-
-```
-Orders.*.Customer,Address/Zip
-```
-
-That yields two columns, `Customer` and `Zip`.
-
-The `/` form only means nested navigation **inside a projection** — that is,
-in a segment containing a comma. A bare segment containing a slash and no
-comma is read as a literal field or map key, because string map keys are
-allowed to contain slashes. To reach a single nested value without projecting,
-use an ordinary dot: `Orders.0.Address.Zip`.
-
-### Examples
-
-```
-                              # empty query: every value in the stream
-Orders                        # one struct field
-Orders.*                      # every element of a slice
-Orders.2                      # the third order, 0-based
-Orders.-1                     # the last order
-Orders.0.Customer             # one field of one order
-Orders.*.Customer             # that field from every order
-Orders[Status=shipped]        # only the orders that shipped
-Orders[Total>100]             # only the orders over 100
-Orders[Status=shipped][Total>100]   # both conditions
-..Price                       # every Price field, at any depth
-Orders.*.ID,Customer,Total    # three columns, ready for gob_tabular
-Orders.*.Customer,Address/Zip # projection reaching into a nested struct
-```
-
-### A worked pass over an unknown file
+Call `gob_schema` first:
 
 ```json
-{ "file": "/data/orders.gob" }
+{ "file": "/tmp/demo_data.gob" }
 ```
 
-Call `gob_schema` first to learn that the stream holds `Order` values with an
-`Items []LineItem` field. Then `gob_keys` with `"query": "Orders.0"` confirms
-the field names on a real value. Then narrow with `gob_decode`:
+It shows the stream holds `Order` values with an `Items []LineItem` field and
+a `Tags map[string]string` field. `gob_keys` with no query confirms the field
+names on the first real value:
 
 ```json
-{ "file": "/data/orders.gob", "query": "Orders[Total>100].Customer", "limit": 20 }
+{ "file": "/tmp/demo_data.gob" }
 ```
 
-And once the shape is settled, export it:
+```json
+["Customer","ID","Items","PlacedAt","Status","Tags"]
+```
+
+The schema cannot say which keys `Tags` holds; `gob_keys` can. A Go map is
+encoded in random order, so another copy of the stream may list them the
+other way round:
 
 ```json
-{ "file": "/data/orders.gob", "query": "Orders.*.ID,Customer,Total", "format": "csv" }
+{ "file": "/tmp/demo_data.gob", "query": "Tags" }
+```
+
+```json
+["region","source"]
+```
+
+Then narrow with `gob_decode`:
+
+```json
+{ "file": "/tmp/demo_data.gob", "query": "[Status=shipped].Customer", "limit": 5 }
+```
+
+```text
+"Diana"
+"Charlie"
+"Charlie"
+"Charlie"
+"Eve"
+```
+
+And once the shape is settled, export it with `gob_tabular`:
+
+```json
+{ "file": "/tmp/demo_data.gob", "query": "ID,Customer,Status", "limit": 5 }
+```
+
+```text
+ID,Customer,Status
+1000,Bob,cancelled
+1001,Eve,delivered
+1002,Charlie,delivered
+1003,Diana,shipped
+1004,Diana,refunded
 ```
