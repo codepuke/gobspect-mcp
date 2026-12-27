@@ -3,12 +3,12 @@ module github.com/codepuke/gobspect-mcp
 go 1.26.2
 
 require (
-	github.com/codepuke/gobspect v0.4.0
+	github.com/codepuke/gobspect v0.5.0
 	github.com/dsnet/compress v0.0.1
 	github.com/klauspost/compress v1.19.2
 	github.com/modelcontextprotocol/go-sdk v1.7.0
 	github.com/stretchr/testify v1.11.1
-	github.com/ulikunitz/xz v0.5.16
+	github.com/ulikunitz/xz v0.5.18
 )
 
 require (
