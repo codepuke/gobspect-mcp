@@ -39,7 +39,7 @@ func handleKeys(ctx context.Context, _ *mcp.CallToolRequest, in KeysInput) (*mcp
 
 	r, err := Resolve(ctx, in.Data, in.File, readLimit)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, withReadLimitHint(err, readLimit)
 	}
 	defer r.Close()
 
@@ -68,7 +68,7 @@ func handleKeys(ctx context.Context, _ *mcp.CallToolRequest, in KeysInput) (*mcp
 	var target gobspect.Value
 	for v, err := range stream.Values() {
 		if err != nil {
-			return nil, nil, fmt.Errorf("decoding stream: %w", err)
+			return nil, nil, withReadLimitHint(fmt.Errorf("decoding stream: %w", err), readLimit)
 		}
 		if idx == targetIdx {
 			target = v

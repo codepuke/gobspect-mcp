@@ -32,7 +32,7 @@ func handleSchema(ctx context.Context, _ *mcp.CallToolRequest, in SchemaInput) (
 
 	r, err := Resolve(ctx, in.Data, in.File, readLimit)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, withReadLimitHint(err, readLimit)
 	}
 	defer r.Close()
 
@@ -40,7 +40,7 @@ func handleSchema(ctx context.Context, _ *mcp.CallToolRequest, in SchemaInput) (
 
 	schema, err := ins.Stream(r).Schema()
 	if err != nil {
-		return nil, nil, fmt.Errorf("reading schema: %w", err)
+		return nil, nil, withReadLimitHint(fmt.Errorf("reading schema: %w", err), readLimit)
 	}
 
 	// Rendering into the capped response stops at the limit.

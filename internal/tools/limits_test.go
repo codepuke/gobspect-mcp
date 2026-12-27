@@ -8,12 +8,15 @@ import (
 	"encoding/csv"
 	"encoding/gob"
 	"encoding/json"
+	"fmt"
 	"io"
+	"math/rand/v2"
 	"runtime"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/codepuke/gobspect"
 	"github.com/codepuke/gobspect-mcp/internal/tools"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -425,4 +428,61 @@ func TestLimits_DefaultReadLimits(t *testing.T) {
 		_, _, err := tools.HandleTypesForTest(context.Background(), req, tools.TypesInput{Data: data})
 		assert.NoError(t, err)
 	})
+}
+
+// An error caused by the read limit says what to do about it, in every tool,
+// whether the decoder's limit or the source cap stopped the read.
+func TestLimits_ReadLimitErrorsSayRaiseReadLimit(t *testing.T) {
+	type row struct {
+		ID   int
+		Name string
+	}
+	// Names that do not compress, so that the zip archive, which Resolve
+	// reads whole, is itself over the limit.
+	rng := rand.New(rand.NewChaCha8([32]byte{}))
+	var vals []any
+	for i := range 200 {
+		vals = append(vals, row{ID: i, Name: fmt.Sprintf("%016x%016x", rng.Uint64(), rng.Uint64())})
+	}
+	plain := encodeGob(t, vals...)
+	raw, err := base64.StdEncoding.DecodeString(plain)
+	require.NoError(t, err)
+	zipped := base64.StdEncoding.EncodeToString(zipToBytes(t, raw))
+	require.Greater(t, len(zipToBytes(t, raw)), 1024)
+	limit := ptrInt64(1024)
+	req := &mcp.CallToolRequest{}
+	const hint = "; raise read_limit (the maximum is 1073741824)"
+
+	for input, data := range map[string]string{"plain": plain, "zip": zipped} {
+		calls := map[string]func() error{
+			"gob_schema": func() error {
+				_, _, err := tools.HandleSchemaForTest(context.Background(), req, tools.SchemaInput{Data: data, ReadLimit: limit})
+				return err
+			},
+			"gob_types": func() error {
+				_, _, err := tools.HandleTypesForTest(context.Background(), req, tools.TypesInput{Data: data, ReadLimit: limit})
+				return err
+			},
+			"gob_decode": func() error {
+				_, _, err := tools.HandleDecodeForTest(context.Background(), req, tools.DecodeInput{Data: data, ReadLimit: limit, Sort: "ID"})
+				return err
+			},
+			"gob_tabular": func() error {
+				_, _, err := tools.HandleTabularForTest(context.Background(), req, tools.TabularInput{Data: data, ReadLimit: limit, Sort: "ID"})
+				return err
+			},
+			"gob_keys": func() error {
+				_, _, err := tools.HandleKeysForTest(context.Background(), req, tools.KeysInput{Data: data, ReadLimit: limit, Index: ptrInt(150)})
+				return err
+			},
+		}
+		for name, call := range calls {
+			t.Run(input+"/"+name, func(t *testing.T) {
+				err := call()
+				require.Error(t, err)
+				assert.ErrorIs(t, err, gobspect.ErrReadLimit)
+				assert.True(t, strings.HasSuffix(err.Error(), hint), "no hint: %v", err)
+			})
+		}
+	}
 }

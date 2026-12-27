@@ -32,7 +32,7 @@ func handleTypes(ctx context.Context, _ *mcp.CallToolRequest, in TypesInput) (*m
 
 	r, err := Resolve(ctx, in.Data, in.File, readLimit)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, withReadLimitHint(err, readLimit)
 	}
 	defer r.Close()
 
@@ -42,7 +42,7 @@ func handleTypes(ctx context.Context, _ *mcp.CallToolRequest, in TypesInput) (*m
 	// table needs; the Schema itself is not used.
 	stream := ins.Stream(r)
 	if _, err := stream.Schema(); err != nil {
-		return nil, nil, fmt.Errorf("decoding stream: %w", err)
+		return nil, nil, withReadLimitHint(fmt.Errorf("decoding stream: %w", err), readLimit)
 	}
 
 	out, err := json.MarshalIndent(stream.Types(), "", "  ")

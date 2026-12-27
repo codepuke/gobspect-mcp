@@ -254,7 +254,11 @@ Both take a byte count: the defaults are `16777216` (or `67108864`) and
 
 `read_limit` applies after decompression, which is the number that matters: a
 small compressed input can expand enormously, and capping the compressed size
-would not stop it.
+would not stop it. A stream that passes it is an error that says so:
+
+```text
+decoding stream: gob: message 562 at offset 65464: stream passes the read limit of 65536 bytes; raise read_limit (the maximum is 1073741824)
+```
 
 Zero is rejected for both. Unlimited is precisely the configuration these
 limits exist to prevent. An `output_limit` below 256 is rejected too, since

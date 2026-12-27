@@ -83,7 +83,7 @@ func handleTabular(ctx context.Context, _ *mcp.CallToolRequest, in TabularInput)
 
 	r, err := Resolve(ctx, in.Data, in.File, readLimit)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, withReadLimitHint(err, readLimit)
 	}
 	defer r.Close()
 
@@ -147,7 +147,7 @@ func handleTabular(ctx context.Context, _ *mcp.CallToolRequest, in TabularInput)
 		if errors.As(err, &sinkErr) {
 			return nil, nil, sinkErr.Err
 		}
-		return nil, nil, fmt.Errorf("decoding stream: %w", err)
+		return nil, nil, withReadLimitHint(fmt.Errorf("decoding stream: %w", err), readLimit)
 	}
 
 	if err := tp.Flush(); err != nil && !errors.Is(err, errOutputLimit) {

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/codepuke/gobspect"
 )
 
 // Resource limits. Every tool input is untrusted: the server decompresses
@@ -48,9 +50,35 @@ func (l *limitedSource) Read(p []byte) (int, error) {
 	n, err := l.r.Read(p)
 	l.read += int64(n)
 	if l.read > l.limit {
-		return n, fmt.Errorf("input exceeds read_limit of %d bytes", l.limit)
+		return n, sourceLimitError{limit: l.limit}
 	}
 	return n, err
+}
+
+// sourceLimitError is the error limitedSource reports. It matches
+// gobspect.ErrReadLimit, so a source that passes read_limit is reported like
+// a stream that does.
+type sourceLimitError struct{ limit int64 }
+
+func (e sourceLimitError) Error() string {
+	return fmt.Sprintf("input exceeds read_limit of %d bytes", e.limit)
+}
+
+// Is reports whether target is gobspect.ErrReadLimit.
+func (e sourceLimitError) Is(target error) bool { return target == gobspect.ErrReadLimit }
+
+// withReadLimitHint adds what to do about it to an error the read limit
+// caused, readLimit being the limit in force; any other error it returns
+// unchanged.
+func withReadLimitHint(err error, readLimit int64) error {
+	switch {
+	case !errors.Is(err, gobspect.ErrReadLimit):
+		return err
+	case readLimit >= maxReadLimit:
+		return fmt.Errorf("%w; that is the largest read_limit", err)
+	default:
+		return fmt.Errorf("%w; raise read_limit (the maximum is %d)", err, maxReadLimit)
+	}
 }
 
 // errOutputLimit stops a pipeline once the response buffer is full. It travels
