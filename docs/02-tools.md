@@ -214,6 +214,11 @@ This is the tool for walking an unfamiliar shape one level at a time, and the
 only way to discover map keys: a schema shows that a field is a
 `map[string]T`, but not which keys a particular value holds.
 
+The keys are those of the value in hand, so a struct lists only the fields it
+carries. gob leaves out a field that holds its zero value (`0`, `""`,
+`false`, nil or empty), so such a field is not listed. For every field a type
+declares, use `gob_schema`.
+
 | Parameter | Default | Description |
 |---|---|---|
 | `query` | `""` | Path to navigate to before listing keys |

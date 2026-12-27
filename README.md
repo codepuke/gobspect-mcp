@@ -435,6 +435,8 @@ Output:
 ["Customer","ID","Items","PlacedAt","Status","Tags"]
 ```
 
+The keys are those of the value in hand: gob leaves out a struct field that holds its zero value, so a field that was `0`, `""`, `false`, nil or empty when encoded is not listed. `gob_schema` lists every field a type declares.
+
 Note that `index` defaults differently here. `gob_decode` and `gob_tabular` process every top-level value when `index` is omitted; `gob_keys` inspects only the first, because a single set of keys is the useful answer for navigation. One argument blob reused across tools does not mean the same thing in each.
 
 ---
