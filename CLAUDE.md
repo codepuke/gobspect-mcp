@@ -61,7 +61,7 @@ All input is untrusted and the whole response is returned as one MCP text block,
 - `read_limit` — decompressed bytes, wired to `gobspect.WithReadLimit`, and also used as the source cap inside `Resolve`. Default 64 MiB, max 1 GiB.
 - `output_limit` — response bytes. Default 1 MiB, max 16 MiB.
 
-Zero is rejected for both; unlimited is the configuration these prevent. `gob_decode` renders each result straight into the capped response (`output` in limits.go), so a value that does not fit stops rendering at the limit and is dropped whole; the cap's `errOutputLimit` comes back from the pipeline sink. The cap also checks the request's context on every write, so cancellation stops a render; `gob_tabular` caps the printer's writer and trims to a line boundary; `gob_schema` truncates at a line boundary; `gob_types` and `gob_keys` emit a single JSON document, so they error rather than produce invalid JSON.
+Zero is rejected for both; unlimited is the configuration these prevent. `gob_decode` renders each result straight into the capped response (`output` in limits.go), so a value that does not fit stops rendering at the limit and is dropped whole; the cap's `errOutputLimit` comes back from the pipeline sink. The cap also checks the request's context on every write, so cancellation stops a render; `gob_tabular` caps the printer's writer (it cannot see rows: the printer buffers, and union and partition write rows at flush) and trims what is kept to the last whole record, at the last newline for TSV and where `encoding/csv` last finished a record for CSV, whose quoted cells may hold newlines; `gob_schema` truncates at a line boundary; `gob_types` and `gob_keys` emit a single JSON document, so they error rather than produce invalid JSON.
 
 ## Code Style
 

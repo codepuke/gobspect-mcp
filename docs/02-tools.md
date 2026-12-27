@@ -247,7 +247,7 @@ The tools differ, because their output has different natural boundaries:
 | Tool | Behavior at `output_limit` |
 |---|---|
 | `gob_decode` | Stops between whole rendered values and appends a truncation notice |
-| `gob_tabular` | Trims to a whole line and appends a truncation notice |
+| `gob_tabular` | Trims to a whole row and appends a truncation notice; a CSV row whose quoted cell holds a newline is kept or dropped whole |
 | `gob_schema` | Trims to a whole line and appends a truncation notice |
 | `gob_types` | Returns an error |
 | `gob_keys` | Returns an error |

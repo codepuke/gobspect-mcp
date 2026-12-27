@@ -246,7 +246,7 @@ Zero is not accepted for either — unlimited is the configuration these guard a
 | Tool | Behavior at `output_limit` |
 |------|---------------------------|
 | `gob_decode` | Stops between whole rendered values, then appends a truncation notice |
-| `gob_tabular` | Trims to a whole line, then appends a truncation notice |
+| `gob_tabular` | Trims to a whole row, then appends a truncation notice; a CSV row whose quoted cell holds a newline is kept or dropped whole |
 | `gob_schema` | Trims to a whole line, then appends a truncation notice |
 | `gob_types` | Returns an error |
 | `gob_keys` | Returns an error |

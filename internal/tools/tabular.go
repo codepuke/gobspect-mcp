@@ -107,8 +107,10 @@ func handleTabular(ctx context.Context, _ *mcp.CallToolRequest, in TabularInput)
 	}
 
 	stream := ins.Stream(r)
-	// The printer buffers rows in some heterogeneous modes, so the output
-	// limit is enforced on its writer and the result trimmed to a whole line.
+	// The printer buffers its output, and in union and partition mode writes
+	// rows only at Flush, so this handler never sees where a row ends. The
+	// output limit is enforced on the printer's writer instead, and a
+	// truncated result trimmed back to the end of a whole record.
 	buf := &output{ctx: ctx, limit: outputLimit}
 	tp := tabular.NewPrinter(buf,
 		tabular.WithFormat(tabFormat),
@@ -148,7 +150,12 @@ func handleTabular(ctx context.Context, _ *mcp.CallToolRequest, in TabularInput)
 
 	out := buf.buf.String()
 	if buf.truncated {
-		out = clampToLine(out, outputLimit) + truncationNotice(outputLimit)
+		if tabFormat == tabular.TSV {
+			out = clampToLine(out, outputLimit) // TSV escapes newlines in cells
+		} else {
+			out = clampToCSVRecord(out, outputLimit)
+		}
+		out += truncationNotice(outputLimit)
 	}
 
 	return &mcp.CallToolResult{

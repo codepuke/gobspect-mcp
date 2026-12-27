@@ -5,11 +5,14 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/base64"
+	"encoding/csv"
 	"encoding/gob"
 	"encoding/json"
+	"io"
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/codepuke/gobspect-mcp/internal/tools"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -122,26 +125,84 @@ func TestLimits_DecodeTruncatesAtRecordBoundary(t *testing.T) {
 	}
 }
 
-func TestLimits_TabularTruncatesAtLineBoundary(t *testing.T) {
-	type row struct {
-		ID   int
-		Name string
-	}
-	var buf bytes.Buffer
-	enc := gob.NewEncoder(&buf)
-	for i := range 500 {
-		require.NoError(t, enc.Encode(row{ID: i, Name: strings.Repeat("y", 32)}))
-	}
+type tabA struct {
+	ID   int
+	Text string
+}
 
-	out := callTabular(t, tools.TabularInput{
-		Data:        base64.StdEncoding.EncodeToString(buf.Bytes()),
-		OutputLimit: ptrInt(1500),
-	})
+type tabB struct {
+	ID    int
+	Text  string
+	Extra string
+}
 
-	assert.Contains(t, out, "output truncated at 1500 bytes")
-	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
-	for _, ln := range lines[:len(lines)-1] {
-		assert.Equal(t, 2, len(strings.Split(ln, ",")), "truncated output left a partial row: %q", ln)
+// Tabular output truncates at the end of a whole record, wherever the limit
+// falls: never inside a row, a quoted CSV cell that spans lines, or a UTF-8
+// sequence, in every heterogeneous mode. What is kept must be a prefix of the
+// whole output that ends where one of its records ends.
+func TestLimits_TabularTruncatesAtRecordBoundary(t *testing.T) {
+	texts := map[string]string{
+		"plain":     strings.Repeat("y", 32),
+		"multiline": "first line\nsecond line\nthird",
+		"utf8":      strings.Repeat("é€😀", 10),
+	}
+	for shape, text := range texts {
+		var vals []any
+		for i := range 150 {
+			vals = append(vals, tabA{ID: i, Text: text})
+			if i%3 == 0 {
+				vals = append(vals, tabB{ID: i, Text: text, Extra: "x"})
+			}
+		}
+		data := encodeGob(t, vals...)
+
+		for _, format := range []string{"csv", "tsv"} {
+			for _, hetero := range []string{"first", "union", "partition"} {
+				t.Run(shape+"/"+format+"/"+hetero, func(t *testing.T) {
+					in := tools.TabularInput{Data: data, Format: format, Hetero: hetero}
+					in.OutputLimit = ptrInt(16 << 20)
+					full := callTabular(t, in)
+					ends := recordEnds(t, full, format)
+
+					for limit := 700; limit <= 760; limit++ {
+						in.OutputLimit = ptrInt(limit)
+						out := callTabular(t, in)
+						notice := truncationNoticeFor(limit)
+						require.True(t, strings.HasSuffix(out, notice), "limit %d: no notice at the end: %q", limit, out)
+						kept := strings.TrimSuffix(out, notice)
+
+						assert.LessOrEqual(t, len(kept), limit)
+						assert.True(t, utf8.ValidString(kept), "limit %d: split a UTF-8 sequence: %q", limit, kept)
+						require.True(t, strings.HasPrefix(full, kept), "limit %d: not a prefix of the whole output: %q", limit, kept)
+						assert.True(t, ends[len(kept)], "limit %d: cut inside a record: %q", limit, kept)
+					}
+				})
+			}
+		}
+	}
+}
+
+// recordEnds returns the offsets in s at which a record ends, with 0.
+func recordEnds(t *testing.T, s, format string) map[int]bool {
+	t.Helper()
+	ends := map[int]bool{0: true}
+	if format == "tsv" {
+		for i := range len(s) {
+			if s[i] == '\n' {
+				ends[i+1] = true
+			}
+		}
+		return ends
+	}
+	r := csv.NewReader(strings.NewReader(s))
+	r.FieldsPerRecord = -1
+	for {
+		_, err := r.Read()
+		if err == io.EOF {
+			return ends
+		}
+		require.NoError(t, err)
+		ends[int(r.InputOffset())] = true
 	}
 }
 

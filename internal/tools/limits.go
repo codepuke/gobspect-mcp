@@ -3,6 +3,7 @@ package tools
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
@@ -114,16 +115,33 @@ func (o *output) Write(p []byte) (int, error) {
 }
 
 // clampToLine trims s to the last complete line that fits within limit, so a
-// truncated response never ends mid-record.
+// truncated response never ends mid-line or inside a UTF-8 sequence.
 func clampToLine(s string, limit int) string {
-	if len(s) <= limit {
-		return s
+	s = s[:min(len(s), limit)]
+	return s[:strings.LastIndexByte(s, '\n')+1]
+}
+
+// clampToCSVRecord trims s to the last complete CSV record that fits within
+// limit. A quoted cell can hold newlines, so the last newline is not enough:
+// the cut is where encoding/csv, reading from the start, last finished a
+// record at a newline.
+func clampToCSVRecord(s string, limit int) string {
+	s = s[:min(len(s), limit)]
+	r := csv.NewReader(strings.NewReader(s))
+	r.FieldsPerRecord = -1
+	r.ReuseRecord = true
+	end := 0
+	for {
+		if _, err := r.Read(); err != nil {
+			// io.EOF, or a record the cut left unparseable: an open quote.
+			return s[:end]
+		}
+		off := int(r.InputOffset())
+		if s[off-1] != '\n' {
+			return s[:end] // the cut fell inside this record's last cell
+		}
+		end = off
 	}
-	s = s[:limit]
-	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
-		return s[:i+1]
-	}
-	return ""
 }
 
 // capText applies the output limit to a fully-formed text response, truncating
