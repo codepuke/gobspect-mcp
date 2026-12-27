@@ -127,7 +127,7 @@ func FuzzDecodeTool(f *testing.F) {
 			// tool rejects either with the other format.
 			Raw:         format != "json" && knob%2 == 0,
 			Compact:     format == "json" && knob%2 == 0,
-			NullOnMiss:  knob%5 == 0,
+			NullOnMiss:  query != "" && query != "." && knob%5 == 0, // needs a query
 			ReadLimit:   ptrInt64(fuzzReadLimit),
 			OutputLimit: ptrInt(fuzzOutputLimit),
 		}

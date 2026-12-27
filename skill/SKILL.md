@@ -35,7 +35,7 @@ Every tool accepts **exactly one** of:
 - `data` (string): the raw gob bytes encoded as **standard base64** (RFC 4648, padding optional).
 - `file` (string): absolute path to a `.gob` file on the filesystem the server can read. It must be a regular file; pipes (including `/dev/stdin`), devices and directories are refused.
 
-Providing both, or neither, is an error, and so is a relative path. Every tool also rejects an argument it does not declare: `gob_schema` and `gob_types` take only `data`/`file`, `read_limit` and `output_limit`, and `gob_keys` adds only `query` and `index`: none of the three takes `time_format`. Like gq, the tools also reject an argument that would have no effect (`raw`, `bytes` or `max_bytes` with json; `compact` or `large_ints` with pretty; `sort_desc`/`sort_fold`/`sort_drop_missing` without `sort`) and a negative `offset`, `limit` or `max_bytes`: leave such arguments out instead of sending defaults.
+Providing both, or neither, is an error, and so is a relative path. Every tool also rejects an argument it does not declare: `gob_schema` and `gob_types` take only `data`/`file`, `read_limit` and `output_limit`, and `gob_keys` adds only `query` and `index`: none of the three takes `time_format`. Like gq, the tools also reject an argument that would have no effect (`raw`, `bytes` or `max_bytes` with json; `compact` or `large_ints` with pretty; `sort_desc`/`sort_fold`/`sort_drop_missing` without `sort`; `null_on_miss` without `query`) and a negative `offset`, `limit` or `max_bytes`: leave such arguments out instead of sending defaults.
 
 **To base64-encode a file for inline use:**
 ```bash
@@ -193,7 +193,7 @@ Key parameters:
 | `compact` | false | Compact JSON (no indentation; json only) |
 | `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, `literal` (pretty only in `gob_decode`) |
 | `max_bytes` | 64 | Truncation limit; 0 = no limit (pretty only in `gob_decode`) |
-| `null_on_miss` | false | Return `"null"` instead of error on no match |
+| `null_on_miss` | false | Return `"null"` instead of error on no match (needs `query`) |
 | `large_ints` | `"numbers"` | JSON rendering of integers beyond ±(2^53−1), which JavaScript rounds: `numbers` or `strings` (json only) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` |
 | `read_limit` | 16 MiB | Max decompressed input bytes |

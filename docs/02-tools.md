@@ -12,9 +12,10 @@ parameters out. A tool rejects any argument it does not declare, so a
 misspelled parameter is an error rather than a silent no-op. As in gq, an
 argument that would have no effect is an error too: `raw`, `bytes` or
 `max_bytes` with `format: "json"`, `compact` or `large_ints` with pretty
-output, and `sort_desc`, `sort_fold` or `sort_drop_missing` without `sort`,
-each with a message such as `raw has no effect with format json`. So is a
-negative `offset`, `limit` or `max_bytes`.
+output, `sort_desc`, `sort_fold` or `sort_drop_missing` without `sort`, and
+`null_on_miss` without a query, each with a message such as
+`raw has no effect with format json`. So is a negative `offset`, `limit` or
+`max_bytes`.
 
 The examples run on the demo stream from gq's
 [Getting sample data](https://github.com/codepuke/gobspect/blob/main/cmd/gq/docs/00-overview.md#getting-sample-data),
@@ -116,7 +117,7 @@ Order{
 | `compact` | `false` | Compact JSON, without indentation (json only) |
 | `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, or `literal` (pretty only) |
 | `max_bytes` | `64` | Truncation limit for byte slices (0 = no limit; pretty only) |
-| `null_on_miss` | `false` | Emit `null` instead of erroring when the query matches nothing |
+| `null_on_miss` | `false` | Emit `null` instead of erroring when the query matches nothing (needs `query`) |
 | `large_ints` | `"numbers"` | JSON rendering of integers beyond ±(2^53−1), which JavaScript rounds: `numbers` or `strings` (json only) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` values |
 
@@ -125,8 +126,9 @@ result, not a JSON array, so there is no enclosing bracket to parse. Each
 document is indented over several lines; with `compact` each is a single line
 (JSON Lines).
 
-`null_on_miss` only applies when `query` is non-empty. An empty query selects
-the whole value and can never miss, so the flag has no effect there.
+`null_on_miss` needs a `query`. An empty query, or `.`, selects each value
+whole and can never miss, so with it the flag is an error:
+`null_on_miss has no effect without a query expression`.
 
 ### Sort keys
 

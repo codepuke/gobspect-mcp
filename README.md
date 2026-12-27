@@ -212,7 +212,7 @@ Every tool accepts **exactly one** of:
 - `data` (string): the raw gob bytes encoded as **standard base64** (RFC 4648, padding optional).
 - `file` (string): absolute path to a `.gob` file the server process can read. It must be a regular file: a named pipe, a device, a directory, or a path such as `/dev/stdin` that leads to a pipe is refused, since reading one could hang the server or read its own input.
 
-Providing both, or neither, returns an error, and so does a relative `file` path: the server's working directory is wherever the client started it. A tool also rejects any argument it does not declare and, as gq does, one that would have no effect: `raw`, `bytes` or `max_bytes` with `format: "json"`, `compact` or `large_ints` with pretty output, or a `sort_*` flag without `sort` (`sort_desc has no effect without sort`). A negative `offset`, `limit` or `max_bytes` is an error too.
+Providing both, or neither, returns an error, and so does a relative `file` path: the server's working directory is wherever the client started it. A tool also rejects any argument it does not declare and, as gq does, one that would have no effect: `raw`, `bytes` or `max_bytes` with `format: "json"`, `compact` or `large_ints` with pretty output, a `sort_*` flag without `sort` (`sort_desc has no effect without sort`), or `null_on_miss` without a query. A negative `offset`, `limit` or `max_bytes` is an error too.
 
 Encoding a file for inline use on Linux / Mac:
 
@@ -334,7 +334,7 @@ Decode and query values. The most versatile tool.
 | `compact` | false | Compact JSON (no indentation; json only) |
 | `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, `literal` (pretty only) |
 | `max_bytes` | 64 | Truncation limit for byte slices (0 = no limit; pretty only) |
-| `null_on_miss` | false | Emit `null` instead of an error when the query matches nothing (no effect when `query` is empty) |
+| `null_on_miss` | false | Emit `null` instead of an error when the query matches nothing (needs `query`) |
 | `large_ints` | `"numbers"` | JSON rendering of integers beyond ±(2^53−1), which JavaScript rounds: `numbers` or `strings` (json only) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` |
 | `read_limit` | 16 MiB | Max decompressed input bytes |

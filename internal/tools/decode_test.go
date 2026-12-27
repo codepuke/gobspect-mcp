@@ -356,6 +356,8 @@ func TestHandleDecode_RejectsArgumentsWithoutEffect(t *testing.T) {
 		{"sort_desc without sort", tools.DecodeInput{SortDesc: true}, "sort_desc has no effect without sort"},
 		{"sort_fold without sort", tools.DecodeInput{SortFold: true}, "sort_fold has no effect without sort"},
 		{"sort_drop_missing without sort", tools.DecodeInput{SortDropMissing: true}, "sort_drop_missing has no effect without sort"},
+		{"null_on_miss without query", tools.DecodeInput{NullOnMiss: true}, "null_on_miss has no effect without a query expression"},
+		{"null_on_miss with the identity query", tools.DecodeInput{NullOnMiss: true, Query: "."}, "null_on_miss has no effect without a query expression"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -380,6 +382,7 @@ func TestHandleDecode_ArgumentsWithEffect(t *testing.T) {
 		{"compact with json", tools.DecodeInput{Format: "json", Compact: true}},
 		{"large_ints with json", tools.DecodeInput{Format: "json", LargeInts: "strings"}},
 		{"sort flags with sort", tools.DecodeInput{Sort: "Name", SortDesc: true, SortFold: true, SortDropMissing: true}},
+		{"null_on_miss with a query", tools.DecodeInput{Query: "Name", NullOnMiss: true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

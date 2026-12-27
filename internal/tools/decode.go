@@ -28,7 +28,7 @@ type DecodeInput struct {
 	SortDropMissing bool   `json:"sort_drop_missing,omitempty" jsonschema:"Exclude rows missing all sort keys (needs sort)"`
 	Raw             bool   `json:"raw,omitempty"               jsonschema:"For string results, omit surrounding quotes (pretty only)"`
 	Compact         bool   `json:"compact,omitempty"           jsonschema:"Compact JSON output, without indentation (json only)"`
-	NullOnMiss      bool   `json:"null_on_miss,omitempty"      jsonschema:"Emit null instead of an error when the query path is not found"`
+	NullOnMiss      bool   `json:"null_on_miss,omitempty"      jsonschema:"Emit null instead of an error when the query path is not found (needs query)"`
 	LargeInts       string `json:"large_ints,omitempty"        jsonschema:"JSON rendering of integers beyond +/-(2^53-1), which JavaScript rounds: numbers (default) or strings"`
 	TimeFormat      string `json:"time_format,omitempty"       jsonschema:"Go time layout for time.Time values (default: RFC3339Nano)"`
 	Bytes           string `json:"bytes,omitempty"             jsonschema:"Byte rendering: hex (default), base64, or literal (pretty only)"`
@@ -92,6 +92,11 @@ func handleDecode(ctx context.Context, _ *mcp.CallToolRequest, in DecodeInput) (
 	if err := checkSortFlags(in.Sort, in.SortDesc, in.SortFold, in.SortDropMissing); err != nil {
 		return nil, nil, err
 	}
+	// The identity query selects every value whole and can never miss.
+	queryExpr := query.NormalizeQuery(in.Query)
+	if in.NullOnMiss && queryExpr == "" {
+		return nil, nil, errors.New("null_on_miss has no effect without a query expression")
+	}
 
 	maxBytes := 64
 	if in.MaxBytes != nil {
@@ -110,7 +115,6 @@ func handleDecode(ctx context.Context, _ *mcp.CallToolRequest, in DecodeInput) (
 	}
 	ins := gobspect.New(inspOpts...)
 
-	queryExpr := query.NormalizeQuery(in.Query)
 	path, err := query.Parse(queryExpr)
 	if err != nil {
 		return nil, nil, fmt.Errorf("invalid query expression %q: %w", in.Query, err)

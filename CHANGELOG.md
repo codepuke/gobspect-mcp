@@ -35,10 +35,11 @@ has a test that failed before it.
 - **Arguments that would have no effect are errors, as in gq**: a negative
   `offset`, `limit` or `max_bytes` (`max_bytes: -5` meant no limit);
   `raw`, `bytes` or `max_bytes` with `format: "json"`; `compact` or
-  `large_ints` with pretty output; and `sort_desc`, `sort_fold` or
-  `sort_drop_missing` without `sort`. The messages are gq's, such as
-  `raw has no effect with format json` and `sort_desc has no effect
-  without sort`.
+  `large_ints` with pretty output; `sort_desc`, `sort_fold` or
+  `sort_drop_missing` without `sort`; and `null_on_miss` without a query.
+  The messages are gq's, such as `raw has no effect with format json`,
+  `sort_desc has no effect without sort` and `null_on_miss has no effect
+  without a query expression`.
 - **`gob_keys` no longer takes `time_format`**, which could not change its
   output; sending it is an error, as for `gob_schema` and `gob_types`.
 - **`gob_keys` Go-quotes a key that is not valid UTF-8, or that begins
