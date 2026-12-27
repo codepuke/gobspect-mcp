@@ -253,7 +253,7 @@ Zero is not accepted for either — unlimited is the configuration these guard a
 
 `gob_types` and `gob_keys` each emit a single JSON document, so a truncated response would not parse — they refuse rather than cut.
 
-`read_limit` is also what bounds the server's memory. `gob_decode`, `gob_tabular` and `gob_keys` hold a whole top-level value while they work on it, and with `sort` (or `gob_tabular`'s `union` mode) every result, and a decoded value takes far more memory than its encoding: up to about 70 bytes per input byte, so 1.1 GB for a 16 MiB stream that is one long slice of small numbers, and about 1.9 GB for `gob_keys` listing that slice's indices. `gob_schema` and `gob_types` decode every value but keep none: their memory does not grow with the stream (17 MB for 256 MiB of small records), only with its largest message, which gobspect caps at 64 MiB (290 MB for one such message). Raise `read_limit` on the first three only as far as the machine's memory allows. [Resource limits](docs/02-tools.md#resource-limits) has the measurements.
+`read_limit` is also what bounds the server's memory. `gob_decode`, `gob_tabular` and `gob_keys` hold a whole top-level value while they work on it, and with `sort` (or `gob_tabular`'s `union` mode) every result, and a decoded value takes far more memory than its encoding: up to about 70 bytes per input byte, so 1.1 GB for a 16 MiB stream that is one long slice of small numbers, and up to 1.9 GB for `gob_keys` listing that slice's indices. `gob_schema` and `gob_types` decode every value but keep none: their memory does not grow with the stream (17 MB for 256 MiB of small records), only with its largest message, which gobspect caps at 64 MiB (290 MB for one such message). Raise `read_limit` on the first three only as far as the machine's memory allows. [Resource limits](docs/02-tools.md#resource-limits) has the measurements.
 
 ---
 
@@ -424,7 +424,7 @@ List navigable keys at a given path. Returns a JSON string array.
 | `read_limit` | 16 MiB | Max decompressed input bytes |
 | `output_limit` | 1 MiB | Max response bytes |
 
-For a struct: field names. For a slice/array: index strings (`"0"`, `"1"`, …). For a `map[string]T`: map keys, in stream order (random, for a Go map).
+For a struct: field names. For a slice/array: index strings (`"0"`, `"1"`, …). For a `map[string]T`: map keys, in stream order (random, for a Go map). A key that is not valid UTF-8, which a JSON string cannot hold, comes back Go-quoted (`"\xff"`), and so does a key that begins with `"`, so no two keys look alike; every other key comes back as it is.
 
 ```json
 { "file": "/tmp/demo_data.gob" }

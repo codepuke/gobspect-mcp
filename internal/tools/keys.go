@@ -1,9 +1,13 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/codepuke/gobspect"
 	"github.com/codepuke/gobspect/query"
@@ -83,18 +87,46 @@ func handleKeys(ctx context.Context, _ *mcp.CallToolRequest, in KeysInput) (*mcp
 		return nil, nil, fmt.Errorf("path %q not found or node has no navigable keys", in.Query)
 	}
 
-	out, err := json.Marshal(keys)
-	if err != nil {
-		return nil, nil, fmt.Errorf("marshaling keys: %w", err)
+	// A truncated JSON document would not parse, so a response over the
+	// limit is refused rather than cut. Its size is still counted to the
+	// end, for the error, but no more of it is kept than fits.
+	var out bytes.Buffer
+	size := len("[]")
+	out.WriteByte('[')
+	for i, k := range keys {
+		b, err := json.Marshal(keyText(k))
+		if err != nil {
+			return nil, nil, fmt.Errorf("marshaling keys: %w", err)
+		}
+		if i > 0 {
+			size++
+		}
+		size += len(b)
+		if size <= outputLimit {
+			if i > 0 {
+				out.WriteByte(',')
+			}
+			out.Write(b)
+		}
 	}
-
-	// A truncated JSON document would not parse, so this response is refused
-	// rather than cut.
-	if len(out) > outputLimit {
-		return nil, nil, fmt.Errorf("output of %d bytes exceeds output_limit of %d; raise output_limit", len(out), outputLimit)
+	out.WriteByte(']')
+	if size > outputLimit {
+		return nil, nil, fmt.Errorf("output of %d bytes exceeds output_limit of %d; raise output_limit", size, outputLimit)
 	}
 
 	return &mcp.CallToolResult{
-		Content: []mcp.Content{&mcp.TextContent{Text: string(out)}},
+		Content: []mcp.Content{&mcp.TextContent{Text: out.String()}},
 	}, nil, nil
+}
+
+// keyText is how gob_keys writes a key. JSON strings hold only valid UTF-8,
+// so a key that is not would come back with U+FFFD in place of its bad
+// bytes, and two such keys would collide; it is Go-quoted instead. So is a
+// key that begins with a double quote, so that no key written as it is can
+// pass for a quoted one. Every other key is written as it is.
+func keyText(k string) string {
+	if !utf8.ValidString(k) || strings.HasPrefix(k, `"`) {
+		return strconv.Quote(k)
+	}
+	return k
 }

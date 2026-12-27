@@ -204,6 +204,12 @@ Returns the navigable keys at a path, as a JSON string array. For a struct,
 the field names; for a slice or array, index strings (`"0"`, `"1"`, …); for a
 `map[string]T`, the map keys, in the order the stream holds them.
 
+A JSON string holds only valid UTF-8, so a key that is not valid UTF-8 comes
+back Go-quoted, as `"\xff"` (in JSON, `"\"\\xff\""`), rather than with its
+bad bytes replaced, which would make two such keys look alike. A key that
+begins with a double quote is Go-quoted too, so that no other key can pass
+for a quoted one. Every other key comes back as it is.
+
 This is the tool for walking an unfamiliar shape one level at a time, and the
 only way to discover map keys: a schema shows that a field is a
 `map[string]T`, but not which keys a particular value holds.
@@ -264,7 +270,7 @@ Linux/amd64:
 |---|---|---|
 | `gob_decode`, pretty or json | One `[]int` of 16 million zeros, 16 MiB | 1.1 GB, 66 bytes per input byte |
 | `gob_tabular` | The same | 1.1 GB |
-| `gob_keys` | The same, listing 16 million indices | 1.9 GB |
+| `gob_keys` | The same, listing 16 million indices | 1.4 to 1.9 GB across runs |
 | `gob_decode` with `sort` | 880,000 small records, 16 MiB | 443 MB, 28 bytes per input byte |
 | `gob_tabular` with `hetero: "union"` | The same | 558 MB |
 | `gob_decode` without `sort` | The same | 26 MB: results stream |

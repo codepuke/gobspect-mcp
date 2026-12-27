@@ -2,11 +2,14 @@ package tools_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/codepuke/gobspect-mcp/internal/tools"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func callKeys(t *testing.T, in tools.KeysInput) string {
@@ -90,4 +93,31 @@ func TestHandleKeys_NegativeIndex(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "index must be non-negative") {
 		t.Errorf("expected negative-index error, got: %v", err)
 	}
+}
+
+// Keys that are not valid UTF-8 would all become U+FFFD in JSON, and two such
+// keys collide, so they come back Go-quoted; so does a key that begins with
+// a double quote, which could otherwise pass for a quoted one. Every other
+// key comes back as it is.
+func TestHandleKeys_QuotesKeysJSONCannotCarry(t *testing.T) {
+	m := map[string]int{
+		"plain":     1,
+		"\xff":      2,
+		"\xfe":      3,
+		`"\xff"`:    4,
+		"ctrl\x1b":  5,
+		"<tag> & é": 6,
+	}
+	out := callKeys(t, tools.KeysInput{Data: gobBase64(t, m)})
+
+	var got []string
+	require.NoError(t, json.Unmarshal([]byte(out), &got), "not a JSON array of strings: %s", out)
+	assert.ElementsMatch(t, []string{
+		"plain",
+		`"\xff"`,
+		`"\xfe"`,
+		`"\"\\xff\""`,
+		"ctrl\x1b",
+		"<tag> & é",
+	}, got)
 }

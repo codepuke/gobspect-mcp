@@ -169,7 +169,7 @@ without reading the full schema, or to inspect a deeply nested node.
 { "file": "/tmp/demo_data.gob" }
 ```
 
-Returns: `["Customer","ID","Items","PlacedAt","Status","Tags"]`. With `"query": "Tags"` it returns that map's keys, `["region","source"]`, in stream order (random, for a Go map).
+Returns: `["Customer","ID","Items","PlacedAt","Status","Tags"]`. With `"query": "Tags"` it returns that map's keys, `["region","source"]`, in stream order (random, for a Go map). A key that is not valid UTF-8, or that begins with `"`, comes back Go-quoted (`"\xff"`); every other key as it is.
 
 `index` (default: 0) selects which top-level value to inspect.
 
