@@ -227,11 +227,11 @@ therefore have a ceiling. Every tool accepts both limits:
 
 | Parameter | Default | Maximum | Bounds |
 |---|---|---|---|
-| `read_limit` | 64 MiB | 1 GiB | **Decompressed** bytes read from the input |
+| `read_limit` | 16 MiB for `gob_decode`, `gob_tabular` and `gob_keys`; 64 MiB for `gob_schema` and `gob_types` | 1 GiB | **Decompressed** bytes read from the input |
 | `output_limit` | 1 MiB | 16 MiB | Response bytes, the truncation notice included; at least 256 |
 
-Both take a byte count: the defaults are `67108864` and `1048576`, the
-maximums `1073741824` and `16777216`.
+Both take a byte count: the defaults are `16777216` (or `67108864`) and
+`1048576`, the maximums `1073741824` and `16777216`.
 
 `read_limit` applies after decompression, which is the number that matters: a
 small compressed input can expand enormously, and capping the compressed size
@@ -240,6 +240,38 @@ would not stop it.
 Zero is rejected for both. Unlimited is precisely the configuration these
 limits exist to prevent. An `output_limit` below 256 is rejected too, since
 the truncation notice needs the room.
+
+### Memory
+
+`read_limit` is also what bounds the server's memory, and the two groups of
+tools need very different amounts. `gob_decode`, `gob_tabular` and
+`gob_keys` hold a whole top-level value while they work on it, and with
+`sort`, or `gob_tabular`'s `union` mode, every result until the stream ends.
+A decoded value takes far more memory than its encoding, so these tools
+default to 16 MiB. `gob_schema` and `gob_types` decode and check every value
+but keep none, so their memory does not grow with the stream, only with its
+largest message, which gobspect caps at 64 MiB; they default to 64 MiB.
+
+Peak memory (resident set) of the server for one call, measured on
+Linux/amd64:
+
+| Call | Stream | Peak memory |
+|---|---|---|
+| `gob_decode`, pretty or json | One `[]int` of 16 million zeros, 16 MiB | 1.1 GB, 66 bytes per input byte |
+| `gob_tabular` | The same | 1.1 GB |
+| `gob_keys` | The same, listing 16 million indices | 1.9 GB |
+| `gob_decode` with `sort` | 880,000 small records, 16 MiB | 443 MB, 28 bytes per input byte |
+| `gob_tabular` with `hetero: "union"` | The same | 558 MB |
+| `gob_decode` without `sort` | The same | 26 MB: results stream |
+| `gob_decode` | One `[]int` of 64 million zeros, 64 MiB, the old default | 3.0 GB |
+| `gob_schema`, `gob_types` | 3.3 million small records, 62 MB | 17 MB |
+| `gob_schema`, `gob_types` | 14 million small records, 256 MiB | 17 MB |
+| `gob_schema`, `gob_types` | One `[]int` of 64 million zeros: one 64 MiB message | 290 MB |
+
+A stream of small numbers is the worst case, because each one costs a byte
+or two on the wire and much more decoded. Raise `read_limit` for the first
+three tools only as far as the machine's memory allows: at the 1 GiB maximum
+such a stream could need about 70 GB.
 
 ### What happens at the output limit
 

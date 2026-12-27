@@ -238,7 +238,7 @@ Every tool accepts two limits, because all input is untrusted and the whole form
 
 | Parameter | Default | Maximum | Description |
 |-----------|---------|---------|-------------|
-| `read_limit` | 67108864 (64 MiB) | 1073741824 (1 GiB) | Maximum **decompressed** bytes read from the input. Stops decompression bombs: a small compressed input can expand enormously. |
+| `read_limit` | 16777216 (16 MiB) for `gob_decode`, `gob_tabular` and `gob_keys`; 67108864 (64 MiB) for `gob_schema` and `gob_types` | 1073741824 (1 GiB) | Maximum **decompressed** bytes read from the input. Stops decompression bombs: a small compressed input can expand enormously. |
 | `output_limit` | 1048576 (1 MiB) | 16777216 (16 MiB) | Maximum response bytes, the truncation notice included. At least 256. |
 
 Zero is not accepted for either — unlimited is the configuration these guard against — and `output_limit` must be at least 256, which leaves room for the notice. A result that fits in `output_limit` comes back whole. One that does not is cut short so that what is kept and a final line, `... output truncated at N bytes; narrow the query, lower limit, or raise output_limit`, fit together. Where the cut falls differs per tool, because their output has different natural boundaries:
@@ -252,6 +252,8 @@ Zero is not accepted for either — unlimited is the configuration these guard a
 | `gob_keys` | Returns an error |
 
 `gob_types` and `gob_keys` each emit a single JSON document, so a truncated response would not parse — they refuse rather than cut.
+
+`read_limit` is also what bounds the server's memory. `gob_decode`, `gob_tabular` and `gob_keys` hold a whole top-level value while they work on it, and with `sort` (or `gob_tabular`'s `union` mode) every result, and a decoded value takes far more memory than its encoding: up to about 70 bytes per input byte, so 1.1 GB for a 16 MiB stream that is one long slice of small numbers, and about 1.9 GB for `gob_keys` listing that slice's indices. `gob_schema` and `gob_types` decode every value but keep none: their memory does not grow with the stream (17 MB for 256 MiB of small records), only with its largest message, which gobspect caps at 64 MiB (290 MB for one such message). Raise `read_limit` on the first three only as far as the machine's memory allows. [Resource limits](docs/02-tools.md#resource-limits) has the measurements.
 
 ---
 
@@ -333,7 +335,7 @@ Decode and query values. The most versatile tool.
 | `null_on_miss` | false | Emit `null` instead of an error when the query matches nothing (no effect when `query` is empty) |
 | `large_ints` | `"numbers"` | JSON rendering of integers beyond ±(2^53−1), which JavaScript rounds: `numbers` or `strings` (json only) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` |
-| `read_limit` | 64 MiB | Max decompressed input bytes |
+| `read_limit` | 16 MiB | Max decompressed input bytes |
 | `output_limit` | 1 MiB | Max response bytes |
 
 JSON output is a sequence of JSON documents, one per result, not a JSON array. Each is indented over several lines; with `compact` each is a single line (JSON Lines).
@@ -376,7 +378,7 @@ Export values as CSV or TSV.
 | `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, `literal` |
 | `max_bytes` | 64 | Truncation limit for byte slices (0 = no limit) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` |
-| `read_limit` | 64 MiB | Max decompressed input bytes |
+| `read_limit` | 16 MiB | Max decompressed input bytes |
 | `output_limit` | 1 MiB | Max response bytes |
 
 ```json
@@ -419,7 +421,7 @@ List navigable keys at a given path. Returns a JSON string array.
 | `query` | `""` | Path to navigate to before listing keys |
 | `index` | 0 | Which top-level value to inspect (0-based); omit for the first |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` |
-| `read_limit` | 64 MiB | Max decompressed input bytes |
+| `read_limit` | 16 MiB | Max decompressed input bytes |
 | `output_limit` | 1 MiB | Max response bytes |
 
 For a struct: field names. For a slice/array: index strings (`"0"`, `"1"`, …). For a `map[string]T`: map keys, in stream order (random, for a Go map).

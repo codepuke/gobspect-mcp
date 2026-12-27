@@ -16,9 +16,16 @@ import (
 // ceiling. Callers may raise either limit up to the hard maximum; zero is not
 // accepted, because "unlimited" is exactly the configuration these guard
 // against.
+//
+// The default read limit depends on the tool. gob_decode, gob_tabular and
+// gob_keys hold a whole decoded value, and with a sort every result, which
+// takes up to about 75 bytes of memory per input byte, so they default to
+// 16 MiB. gob_schema and gob_types keep no values, so their memory does not
+// grow with the stream, and they default to 64 MiB.
 const (
-	defaultReadLimit int64 = 64 << 20 // 64 MiB of decompressed input
-	maxReadLimit     int64 = 1 << 30  // 1 GiB
+	defaultValueReadLimit  int64 = 16 << 20 // gob_decode, gob_tabular, gob_keys
+	defaultSchemaReadLimit int64 = 64 << 20 // gob_schema, gob_types
+	maxReadLimit           int64 = 1 << 30  // 1 GiB
 
 	defaultOutputLimit = 1 << 20  // 1 MiB of response text
 	minOutputLimit     = 256      // room for the truncation notice and more
@@ -51,11 +58,12 @@ func (l *limitedSource) Read(p []byte) (int, error) {
 // errors.Is, and means "stop cleanly" rather than "fail".
 var errOutputLimit = errors.New("output limit reached")
 
-// resolveLimits validates the caller-supplied limits and fills in defaults.
-// A nil pointer means "unset"; an explicit zero is rejected, because unlimited
-// is the configuration these limits exist to prevent.
-func resolveLimits(readLimit *int64, outputLimit *int) (int64, int, error) {
-	read := defaultReadLimit
+// resolveLimits validates the caller-supplied limits and fills in defaults,
+// defaultRead for the read limit. A nil pointer means "unset"; an explicit
+// zero is rejected, because unlimited is the configuration these limits exist
+// to prevent.
+func resolveLimits(readLimit *int64, outputLimit *int, defaultRead int64) (int64, int, error) {
+	read := defaultRead
 	if readLimit != nil {
 		read = *readLimit
 		switch {

@@ -25,7 +25,7 @@ func registerTypes(s *mcp.Server) {
 }
 
 func handleTypes(ctx context.Context, _ *mcp.CallToolRequest, in TypesInput) (*mcp.CallToolResult, any, error) {
-	readLimit, outputLimit, err := resolveLimits(in.ReadLimit, in.OutputLimit)
+	readLimit, outputLimit, err := resolveLimits(in.ReadLimit, in.OutputLimit, defaultSchemaReadLimit)
 	if err != nil {
 		return nil, nil, err
 	}

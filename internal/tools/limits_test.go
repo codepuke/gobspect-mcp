@@ -384,3 +384,45 @@ func TestLimits_CancelledContextStopsEveryTool(t *testing.T) {
 		})
 	}
 }
+
+// The tools that hold decoded values (gob_decode, gob_tabular, gob_keys)
+// default to a 16 MiB read limit, because their memory grows with the
+// stream; gob_schema and gob_types keep no values and stay at 64 MiB. A
+// stream just over 16 MiB tells them apart.
+func TestLimits_DefaultReadLimits(t *testing.T) {
+	var raw bytes.Buffer
+	require.NoError(t, gob.NewEncoder(&raw).Encode(make([]byte, 16<<20+1)))
+	data := base64.StdEncoding.EncodeToString(gzipToBytes(t, raw.Bytes()))
+	req := &mcp.CallToolRequest{}
+
+	valueTools := map[string]func() error{
+		"gob_decode": func() error {
+			_, _, err := tools.HandleDecodeForTest(context.Background(), req, tools.DecodeInput{Data: data})
+			return err
+		},
+		"gob_tabular": func() error {
+			_, _, err := tools.HandleTabularForTest(context.Background(), req, tools.TabularInput{Data: data})
+			return err
+		},
+		"gob_keys": func() error {
+			_, _, err := tools.HandleKeysForTest(context.Background(), req, tools.KeysInput{Data: data})
+			return err
+		},
+	}
+	for name, call := range valueTools {
+		t.Run(name, func(t *testing.T) {
+			err := call()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "read limit of 16777216 bytes")
+		})
+	}
+
+	t.Run("gob_schema", func(t *testing.T) {
+		_, _, err := tools.HandleSchemaForTest(context.Background(), req, tools.SchemaInput{Data: data})
+		assert.NoError(t, err)
+	})
+	t.Run("gob_types", func(t *testing.T) {
+		_, _, err := tools.HandleTypesForTest(context.Background(), req, tools.TypesInput{Data: data})
+		assert.NoError(t, err)
+	})
+}

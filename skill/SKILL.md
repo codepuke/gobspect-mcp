@@ -60,7 +60,7 @@ If the user gives you a file path, always prefer `file` — it avoids transmitti
 
 Pass `/data/orders.gob.gz` directly — no need to decompress first. A gzipped file named `.gob`, or a plain gob file named `.gz`, both work: the extension is ignored entirely. Base64 `data` may also be compressed.
 
-**Resource limits.** Every tool accepts `read_limit` (default 64 MiB of decompressed input, max 1 GiB) and `output_limit` (default 1 MiB of response text, notice included; at least 256, max 16 MiB). Neither accepts 0. If a response comes back ending in `... output truncated at N bytes`, narrow the `query` or lower `limit` rather than raising `output_limit` — a smaller result is usually the better answer. `gob_types` and `gob_keys` return one JSON document, so they error instead of truncating.
+**Resource limits.** Every tool accepts `read_limit` (decompressed input; default 16 MiB for `gob_decode`, `gob_tabular` and `gob_keys`, which hold decoded values in memory at up to ~70 bytes per input byte, and 64 MiB for `gob_schema` and `gob_types`, which keep none; max 1 GiB) and `output_limit` (default 1 MiB of response text, notice included; at least 256, max 16 MiB). Neither accepts 0. If a response comes back ending in `... output truncated at N bytes`, narrow the `query` or lower `limit` rather than raising `output_limit` — a smaller result is usually the better answer. `gob_types` and `gob_keys` return one JSON document, so they error instead of truncating.
 
 ---
 
@@ -196,7 +196,7 @@ Key parameters:
 | `null_on_miss` | false | Return `"null"` instead of error on no match |
 | `large_ints` | `"numbers"` | JSON rendering of integers beyond ±(2^53−1), which JavaScript rounds: `numbers` or `strings` (json only) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` |
-| `read_limit` | 64 MiB | Max decompressed input bytes |
+| `read_limit` | 16 MiB | Max decompressed input bytes |
 | `output_limit` | 1 MiB | Max response bytes before truncation |
 
 **JSON output** is one JSON document per result, not an array: indented by default, one line each with `compact: true`. Use `format: "json"` when the user wants to pipe results or inspect the AST.

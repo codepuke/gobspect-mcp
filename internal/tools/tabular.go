@@ -32,7 +32,7 @@ type TabularInput struct {
 	Bytes           string `json:"bytes,omitempty"             jsonschema:"Byte rendering: hex (default), base64, or literal"`
 	MaxBytes        *int   `json:"max_bytes,omitempty"         jsonschema:"Truncation limit for byte slices (0 = no limit; default 64)"`
 	TimeFormat      string `json:"time_format,omitempty"       jsonschema:"Go time layout for time.Time values (default: RFC3339Nano)"`
-	ReadLimit       *int64 `json:"read_limit,omitempty"        jsonschema:"Max decompressed bytes to read from the input (default 67108864, max 1073741824)"`
+	ReadLimit       *int64 `json:"read_limit,omitempty"        jsonschema:"Max decompressed bytes to read from the input (default 16777216, max 1073741824)"`
 	OutputLimit     *int   `json:"output_limit,omitempty"      jsonschema:"Max response bytes, truncation notice included (default 1048576, min 256, max 16777216)"`
 }
 
@@ -44,7 +44,7 @@ func registerTabular(s *mcp.Server) {
 }
 
 func handleTabular(ctx context.Context, _ *mcp.CallToolRequest, in TabularInput) (*mcp.CallToolResult, any, error) {
-	readLimit, outputLimit, err := resolveLimits(in.ReadLimit, in.OutputLimit)
+	readLimit, outputLimit, err := resolveLimits(in.ReadLimit, in.OutputLimit, defaultValueReadLimit)
 	if err != nil {
 		return nil, nil, err
 	}
