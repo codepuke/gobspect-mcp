@@ -93,11 +93,11 @@ This repo versions independently of the `github.com/codepuke/gobspect` version i
 
 To cut a release:
 
-1. Set the `version` const in `cmd/gobspect-mcp/main.go` to the version being released, without the `v`.
+1. Set the `version` const in `cmd/gobspect-mcp/main.go` to the version being released, without the `v`, and add the release's section to `CHANGELOG.md`.
 2. `go test ./...`, then commit and push to `main`.
 3. `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
 4. `go test ./cmd/...` again. `TestVersionMatchesGitTag` runs only on a tagged commit — this is the run that exercises it, and the last chance to catch a mismatch before the release notes go out.
-5. `gh release create vX.Y.Z`.
+5. `gh release create vX.Y.Z`, with the CHANGELOG section as the notes.
 
 ## Things to Watch Out For
 
