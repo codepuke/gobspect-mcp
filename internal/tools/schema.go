@@ -23,13 +23,13 @@ func registerSchema(s *mcp.Server) {
 	}, handleSchema)
 }
 
-func handleSchema(_ context.Context, _ *mcp.CallToolRequest, in SchemaInput) (*mcp.CallToolResult, any, error) {
+func handleSchema(ctx context.Context, _ *mcp.CallToolRequest, in SchemaInput) (*mcp.CallToolResult, any, error) {
 	readLimit, outputLimit, err := resolveLimits(in.ReadLimit, in.OutputLimit)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	r, err := Resolve(in.Data, in.File, readLimit)
+	r, err := Resolve(ctx, in.Data, in.File, readLimit)
 	if err != nil {
 		return nil, nil, err
 	}

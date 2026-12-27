@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/gob"
 	"encoding/json"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -167,4 +168,86 @@ func TestLimits_SchemaTruncates(t *testing.T) {
 	require.NoError(t, err)
 	out := result.Content[0].(*mcp.TextContent).Text
 	assert.Contains(t, out, "output truncated at 20 bytes")
+}
+
+type listNode struct {
+	V    int
+	Next *listNode
+}
+
+// deepList encodes a linked list depth nodes long. Its rendering grows with
+// the square of the depth, because each node is indented one level further.
+func deepList(t *testing.T, depth int) string {
+	t.Helper()
+	var head *listNode
+	for range depth {
+		head = &listNode{V: 1, Next: head}
+	}
+	return encodeGob(t, head)
+}
+
+// A value larger than output_limit must stop rendering once it passes the
+// limit, not be rendered whole and then dropped: a 40 KB stream used to take
+// 10 GB to return only the truncation notice.
+func TestLimits_DecodeStopsRenderingAtOutputLimit(t *testing.T) {
+	cases := []struct {
+		format string
+		depth  int // renders as 27 MB of pretty text, or 51 MB of JSON
+	}{
+		{"pretty", 3000},
+		{"json", 1000},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.format, func(t *testing.T) {
+			data := deepList(t, tc.depth)
+			var before, after runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&before)
+			out := callDecode(t, tools.DecodeInput{Data: data, Format: tc.format, OutputLimit: ptrInt(64 << 10)})
+			runtime.ReadMemStats(&after)
+
+			assert.Equal(t, truncationNoticeFor(64<<10), out, "the value does not fit, so only the notice is left")
+			allocated := after.TotalAlloc - before.TotalAlloc
+			assert.Less(t, allocated, uint64(16<<20),
+				"allocated %d bytes for a response of %d; the value was rendered past the limit", allocated, len(out))
+		})
+	}
+}
+
+// Every tool stops when its request is cancelled. A context already done
+// when the handler starts is the simplest case: nothing may be read.
+func TestLimits_CancelledContextStopsEveryTool(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	data := deepList(t, 100)
+	req := &mcp.CallToolRequest{}
+
+	calls := map[string]func() error{
+		"gob_schema": func() error {
+			_, _, err := tools.HandleSchemaForTest(ctx, req, tools.SchemaInput{Data: data})
+			return err
+		},
+		"gob_types": func() error {
+			_, _, err := tools.HandleTypesForTest(ctx, req, tools.TypesInput{Data: data})
+			return err
+		},
+		"gob_decode": func() error {
+			_, _, err := tools.HandleDecodeForTest(ctx, req, tools.DecodeInput{Data: data})
+			return err
+		},
+		"gob_tabular": func() error {
+			_, _, err := tools.HandleTabularForTest(ctx, req, tools.TabularInput{Data: data})
+			return err
+		},
+		"gob_keys": func() error {
+			_, _, err := tools.HandleKeysForTest(ctx, req, tools.KeysInput{Data: data})
+			return err
+		},
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			assert.ErrorIs(t, call(), context.Canceled)
+		})
+	}
 }

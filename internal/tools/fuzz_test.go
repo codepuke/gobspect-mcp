@@ -89,7 +89,7 @@ func FuzzResolve(f *testing.F) {
 		enc := base64.StdEncoding.EncodeToString(data)
 
 		// Full read.
-		r, err := tools.Resolve(enc, "", fuzzReadLimit)
+		r, err := tools.Resolve(context.Background(), enc, "", fuzzReadLimit)
 		if err == nil {
 			_, _ = io.Copy(io.Discard, r)
 			if err := r.Close(); err != nil {
@@ -98,7 +98,7 @@ func FuzzResolve(f *testing.F) {
 		}
 
 		// Partial read: Close must be safe here too.
-		r, err = tools.Resolve(enc, "", fuzzReadLimit)
+		r, err = tools.Resolve(context.Background(), enc, "", fuzzReadLimit)
 		if err == nil {
 			buf := make([]byte, 3)
 			_, _ = r.Read(buf)

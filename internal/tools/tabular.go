@@ -43,13 +43,13 @@ func registerTabular(s *mcp.Server) {
 	}, handleTabular)
 }
 
-func handleTabular(_ context.Context, _ *mcp.CallToolRequest, in TabularInput) (*mcp.CallToolResult, any, error) {
+func handleTabular(ctx context.Context, _ *mcp.CallToolRequest, in TabularInput) (*mcp.CallToolResult, any, error) {
 	readLimit, outputLimit, err := resolveLimits(in.ReadLimit, in.OutputLimit)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	r, err := Resolve(in.Data, in.File, readLimit)
+	r, err := Resolve(ctx, in.Data, in.File, readLimit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -109,7 +109,7 @@ func handleTabular(_ context.Context, _ *mcp.CallToolRequest, in TabularInput) (
 	stream := ins.Stream(r)
 	// The printer buffers rows in some heterogeneous modes, so the output
 	// limit is enforced on its writer and the result trimmed to a whole line.
-	buf := &capWriter{limit: outputLimit}
+	buf := &output{ctx: ctx, limit: outputLimit}
 	tp := tabular.NewPrinter(buf,
 		tabular.WithFormat(tabFormat),
 		tabular.WithFormulaGuard(in.CSVSafe),

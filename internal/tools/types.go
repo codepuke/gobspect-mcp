@@ -24,13 +24,13 @@ func registerTypes(s *mcp.Server) {
 	}, handleTypes)
 }
 
-func handleTypes(_ context.Context, _ *mcp.CallToolRequest, in TypesInput) (*mcp.CallToolResult, any, error) {
+func handleTypes(ctx context.Context, _ *mcp.CallToolRequest, in TypesInput) (*mcp.CallToolResult, any, error) {
 	readLimit, outputLimit, err := resolveLimits(in.ReadLimit, in.OutputLimit)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	r, err := Resolve(in.Data, in.File, readLimit)
+	r, err := Resolve(ctx, in.Data, in.File, readLimit)
 	if err != nil {
 		return nil, nil, err
 	}

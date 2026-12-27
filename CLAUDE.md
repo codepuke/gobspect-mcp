@@ -20,7 +20,7 @@ gobspect-mcp/
 │   ├── main.go                 # Entry point: server setup, StdioTransport, tool registration, version
 │   └── version_test.go         # Pins the version const to the git tag
 ├── internal/tools/
-│   ├── input.go                # Resolve(data, file, readLimit) (io.ReadCloser, error)
+│   ├── input.go                # Resolve(ctx, data, file, readLimit) (io.ReadCloser, error)
 │   ├── limits.go               # read/output limits and the output-cap helpers
 │   ├── schema.go               # gob_schema tool handler
 │   ├── types.go                # gob_types tool handler
@@ -44,7 +44,7 @@ Every tool accepts exactly one of:
 - `data` (string): Base64 Standard Encoding of raw gob bytes
 - `file` (string): Absolute path to a `.gob` file on the filesystem
 
-`tools.Resolve(data, file string, readLimit int64) (io.ReadCloser, error)` enforces this exclusivity. All tool handlers call it first and `defer r.Close()`.
+`tools.Resolve(ctx context.Context, data, file string, readLimit int64) (io.ReadCloser, error)` enforces this exclusivity. All tool handlers call it first, with the request's context, and `defer r.Close()`. Every read of the source and of the decompressed stream checks that context, so a cancelled request stops reading.
 
 Every tool also accepts `read_limit` and `output_limit`; see "Resource limits" below.
 
@@ -61,7 +61,7 @@ All input is untrusted and the whole response is returned as one MCP text block,
 - `read_limit` — decompressed bytes, wired to `gobspect.WithReadLimit`, and also used as the source cap inside `Resolve`. Default 64 MiB, max 1 GiB.
 - `output_limit` — response bytes. Default 1 MiB, max 16 MiB.
 
-Zero is rejected for both; unlimited is the configuration these prevent. `gob_decode` stops between whole rendered values via the `errOutputLimit` sentinel returned from the pipeline sink; `gob_tabular` caps the printer's writer and trims to a line boundary; `gob_schema` truncates at a line boundary; `gob_types` and `gob_keys` emit a single JSON document, so they error rather than produce invalid JSON.
+Zero is rejected for both; unlimited is the configuration these prevent. `gob_decode` renders each result straight into the capped response (`output` in limits.go), so a value that does not fit stops rendering at the limit and is dropped whole; the cap's `errOutputLimit` comes back from the pipeline sink. The cap also checks the request's context on every write, so cancellation stops a render; `gob_tabular` caps the printer's writer and trims to a line boundary; `gob_schema` truncates at a line boundary; `gob_types` and `gob_keys` emit a single JSON document, so they error rather than produce invalid JSON.
 
 ## Code Style
 

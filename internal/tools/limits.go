@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -83,10 +84,13 @@ func truncationNotice(limit int) string {
 	return fmt.Sprintf("... output truncated at %d bytes; narrow the query, lower limit, or raise output_limit\n", limit)
 }
 
-// capWriter passes bytes through until limit is reached, then reports
-// errOutputLimit. It is used for output whose record boundaries the handler
-// cannot see, such as the tabular printer's buffered rows.
-type capWriter struct {
+// output collects a response under output_limit. A write that would take it
+// past the limit stores only what fits and reports errOutputLimit, so a
+// renderer writing into it stops there instead of producing text that will
+// be thrown away. Every write first checks the request's context, so a
+// cancelled request stops at the renderer's next write.
+type output struct {
+	ctx       context.Context
 	buf       bytes.Buffer
 	limit     int
 	truncated bool
@@ -95,15 +99,18 @@ type capWriter struct {
 // Write reports len(p) even when it stores less, so that intermediate writers
 // report errOutputLimit rather than masking it as io.ErrShortWrite — the
 // sentinel has to survive for errors.Is to recognize the stop.
-func (c *capWriter) Write(p []byte) (int, error) {
-	if room := c.limit - c.buf.Len(); room < len(p) {
-		c.truncated = true
+func (o *output) Write(p []byte) (int, error) {
+	if err := o.ctx.Err(); err != nil {
+		return 0, err
+	}
+	if room := o.limit - o.buf.Len(); room < len(p) {
+		o.truncated = true
 		if room > 0 {
-			c.buf.Write(p[:room])
+			o.buf.Write(p[:room])
 		}
 		return len(p), errOutputLimit
 	}
-	return c.buf.Write(p)
+	return o.buf.Write(p)
 }
 
 // clampToLine trims s to the last complete line that fits within limit, so a

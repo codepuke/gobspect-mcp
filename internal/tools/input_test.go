@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/base64"
 	"encoding/gob"
 	"io"
@@ -23,7 +24,7 @@ const testReadLimit = 64 << 20
 
 func TestResolve_Base64Std(t *testing.T) {
 	b := gobEncode(t, 42)
-	r, err := tools.Resolve(base64.StdEncoding.EncodeToString(b), "", testReadLimit)
+	r, err := tools.Resolve(context.Background(), base64.StdEncoding.EncodeToString(b), "", testReadLimit)
 	require.NoError(t, err)
 	defer r.Close()
 	got, err := io.ReadAll(r)
@@ -35,7 +36,7 @@ func TestResolve_Base64RawFallback(t *testing.T) {
 	b := gobEncode(t, "hello")
 	// RawStdEncoding omits padding '=' characters.
 	raw := base64.RawStdEncoding.EncodeToString(b)
-	r, err := tools.Resolve(raw, "", testReadLimit)
+	r, err := tools.Resolve(context.Background(), raw, "", testReadLimit)
 	require.NoError(t, err)
 	defer r.Close()
 	got, err := io.ReadAll(r)
@@ -44,23 +45,23 @@ func TestResolve_Base64RawFallback(t *testing.T) {
 }
 
 func TestResolve_InvalidBase64(t *testing.T) {
-	_, err := tools.Resolve("!!!not-base64!!!", "", testReadLimit)
+	_, err := tools.Resolve(context.Background(), "!!!not-base64!!!", "", testReadLimit)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decoding base64")
 }
 
 func TestResolve_BothProvided(t *testing.T) {
-	_, err := tools.Resolve("dGVzdA==", "somefile.gob", testReadLimit)
+	_, err := tools.Resolve(context.Background(), "dGVzdA==", "somefile.gob", testReadLimit)
 	require.Error(t, err)
 }
 
 func TestResolve_NeitherProvided(t *testing.T) {
-	_, err := tools.Resolve("", "", testReadLimit)
+	_, err := tools.Resolve(context.Background(), "", "", testReadLimit)
 	require.Error(t, err)
 }
 
 func TestResolve_File(t *testing.T) {
-	r, err := tools.Resolve("", fixturePath("simple_struct.gob"), testReadLimit)
+	r, err := tools.Resolve(context.Background(), "", fixturePath("simple_struct.gob"), testReadLimit)
 	require.NoError(t, err)
 	defer r.Close()
 	b, err := io.ReadAll(r)
@@ -69,7 +70,7 @@ func TestResolve_File(t *testing.T) {
 }
 
 func TestResolve_FileNotFound(t *testing.T) {
-	_, err := tools.Resolve("", "/nonexistent/path/to/file.gob", testReadLimit)
+	_, err := tools.Resolve(context.Background(), "", "/nonexistent/path/to/file.gob", testReadLimit)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "opening file")
 }
@@ -99,7 +100,7 @@ func TestResolve_CompressedFiles(t *testing.T) {
 			path := filepath.Join(dir, "data.gob"+tc.ext)
 			tc.compress(t, path, raw)
 
-			r, err := tools.Resolve("", path, testReadLimit)
+			r, err := tools.Resolve(context.Background(), "", path, testReadLimit)
 			require.NoError(t, err)
 			defer r.Close()
 
@@ -118,7 +119,7 @@ func TestResolve_UncompressedPassesThrough(t *testing.T) {
 	path := filepath.Join(dir, "data.weird")
 	require.NoError(t, os.WriteFile(path, raw, 0o644))
 
-	r, err := tools.Resolve("", path, testReadLimit)
+	r, err := tools.Resolve(context.Background(), "", path, testReadLimit)
 	require.NoError(t, err)
 	defer r.Close()
 
@@ -152,7 +153,7 @@ func TestResolve_ExtensionIsIgnored(t *testing.T) {
 			path := filepath.Join(t.TempDir(), tc.file)
 			tc.write(t, path, raw)
 
-			r, err := tools.Resolve("", path, testReadLimit)
+			r, err := tools.Resolve(context.Background(), "", path, testReadLimit)
 			require.NoError(t, err)
 			defer r.Close()
 
@@ -187,7 +188,7 @@ func TestResolve_CompressedBase64Data(t *testing.T) {
 			compressed, err := os.ReadFile(path)
 			require.NoError(t, err)
 
-			r, err := tools.Resolve(base64.StdEncoding.EncodeToString(compressed), "", testReadLimit)
+			r, err := tools.Resolve(context.Background(), base64.StdEncoding.EncodeToString(compressed), "", testReadLimit)
 			require.NoError(t, err)
 			defer r.Close()
 
@@ -218,7 +219,7 @@ func TestResolve_CorruptCompressedContent(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, tc.content, 0o644))
 
 			// Some codecs validate lazily, so the error may surface on read.
-			r, err := tools.Resolve("", path, testReadLimit)
+			r, err := tools.Resolve(context.Background(), "", path, testReadLimit)
 			if err == nil {
 				_, err = io.ReadAll(r)
 				r.Close()
@@ -246,7 +247,7 @@ func TestResolve_ZipMultipleEntries(t *testing.T) {
 	require.NoError(t, zw.Close())
 	require.NoError(t, f.Close())
 
-	_, err = tools.Resolve("", path, testReadLimit)
+	_, err = tools.Resolve(context.Background(), "", path, testReadLimit)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "exactly one file")
 }
@@ -260,7 +261,7 @@ func TestResolve_ZipEmpty(t *testing.T) {
 	require.NoError(t, zw.Close())
 	require.NoError(t, f.Close())
 
-	_, err = tools.Resolve("", path, testReadLimit)
+	_, err = tools.Resolve(context.Background(), "", path, testReadLimit)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "exactly one file")
 }
@@ -275,7 +276,7 @@ func TestResolve_SourceCap(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "data.gob")
 		require.NoError(t, os.WriteFile(path, raw, 0o644))
 
-		r, err := tools.Resolve("", path, 4)
+		r, err := tools.Resolve(context.Background(), "", path, 4)
 		require.NoError(t, err)
 		defer r.Close()
 
@@ -285,7 +286,7 @@ func TestResolve_SourceCap(t *testing.T) {
 	})
 
 	t.Run("data", func(t *testing.T) {
-		r, err := tools.Resolve(base64.StdEncoding.EncodeToString(raw), "", 4)
+		r, err := tools.Resolve(context.Background(), base64.StdEncoding.EncodeToString(raw), "", 4)
 		require.NoError(t, err)
 		defer r.Close()
 

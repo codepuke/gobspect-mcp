@@ -1,7 +1,7 @@
 package tools
 
 import (
-	"bytes"
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -44,13 +44,13 @@ func registerDecode(s *mcp.Server) {
 	}, handleDecode)
 }
 
-func handleDecode(_ context.Context, _ *mcp.CallToolRequest, in DecodeInput) (*mcp.CallToolResult, any, error) {
+func handleDecode(ctx context.Context, _ *mcp.CallToolRequest, in DecodeInput) (*mcp.CallToolResult, any, error) {
 	readLimit, outputLimit, err := resolveLimits(in.ReadLimit, in.OutputLimit)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	r, err := Resolve(in.Data, in.File, readLimit)
+	r, err := Resolve(ctx, in.Data, in.File, readLimit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -113,7 +113,6 @@ func handleDecode(_ context.Context, _ *mcp.CallToolRequest, in DecodeInput) (*m
 	}
 
 	stream := ins.Stream(r)
-	var buf bytes.Buffer
 
 	p := gq.Pipeline{
 		Path:   path,
@@ -136,21 +135,22 @@ func handleDecode(_ context.Context, _ *mcp.CallToolRequest, in DecodeInput) (*m
 		renderOpts.JSONOptions = append(renderOpts.JSONOptions, gobspect.WithLargeIntsAsStrings(true))
 	}
 
-	// Each result is rendered into a scratch buffer first, so the output limit
-	// cuts between whole values rather than mid-record.
-	var scratch bytes.Buffer
-	truncated := false
+	// Each result renders straight into the capped response, so a value too
+	// big for what is left stops rendering at the limit; it is then dropped
+	// whole, and the response ends between values. The bufio.Writer is
+	// flushed after every value, to find where each one ends.
+	out := &output{ctx: ctx, limit: outputLimit}
+	bw := bufio.NewWriter(out)
 	matched, err := p.Run(stream, func(v gobspect.Value) error {
-		scratch.Reset()
-		if err := gq.Render(&scratch, v, renderOpts); err != nil {
-			return err
+		end := out.buf.Len()
+		err := gq.Render(bw, v, renderOpts)
+		if err == nil {
+			err = bw.Flush()
 		}
-		if buf.Len()+scratch.Len() > outputLimit {
-			truncated = true
-			return errOutputLimit
+		if err != nil {
+			out.buf.Truncate(end)
 		}
-		buf.Write(scratch.Bytes())
-		return nil
+		return err
 	})
 	if err != nil && !errors.Is(err, errOutputLimit) {
 		// The pipeline returns decode errors unwrapped and sink errors wrapped
@@ -162,7 +162,8 @@ func handleDecode(_ context.Context, _ *mcp.CallToolRequest, in DecodeInput) (*m
 		return nil, nil, fmt.Errorf("decoding stream: %w", err)
 	}
 
-	if truncated {
+	buf := &out.buf
+	if out.truncated {
 		buf.WriteString(truncationNotice(outputLimit))
 	}
 

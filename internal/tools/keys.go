@@ -28,13 +28,13 @@ func registerKeys(s *mcp.Server) {
 	}, handleKeys)
 }
 
-func handleKeys(_ context.Context, _ *mcp.CallToolRequest, in KeysInput) (*mcp.CallToolResult, any, error) {
+func handleKeys(ctx context.Context, _ *mcp.CallToolRequest, in KeysInput) (*mcp.CallToolResult, any, error) {
 	readLimit, outputLimit, err := resolveLimits(in.ReadLimit, in.OutputLimit)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	r, err := Resolve(in.Data, in.File, readLimit)
+	r, err := Resolve(ctx, in.Data, in.File, readLimit)
 	if err != nil {
 		return nil, nil, err
 	}
