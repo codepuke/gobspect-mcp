@@ -42,7 +42,7 @@ The server registers five tools with `mcp.AddTool` and runs forever via `server.
 
 Every tool accepts exactly one of:
 - `data` (string): Base64 Standard Encoding of raw gob bytes
-- `file` (string): Absolute path to a `.gob` file on the filesystem
+- `file` (string): Absolute path to a `.gob` file on the filesystem. It must be a regular file: `Resolve` opens it with `O_NONBLOCK` (a FIFO must not block the open) and checks the opened file, refusing pipes, devices and directories, since a FIFO hangs and `/dev/stdin` is the server's own JSON-RPC input
 
 `tools.Resolve(ctx context.Context, data, file string, readLimit int64) (io.ReadCloser, error)` enforces this exclusivity. All tool handlers call it first, with the request's context, and `defer r.Close()`. Every read of the source and of the decompressed stream checks that context, so a cancelled request stops reading.
 

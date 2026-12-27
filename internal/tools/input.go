@@ -7,7 +7,9 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"syscall"
 
 	"github.com/codepuke/gobspect/decompress"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -48,9 +50,9 @@ func Resolve(ctx context.Context, data, file string, readLimit int64) (io.ReadCl
 		return composite{r: ctxReader{ctx: ctx, r: dr}, closers: []io.Closer{dr}}, nil
 	}
 
-	f, err := os.Open(file)
+	f, err := openRegular(file)
 	if err != nil {
-		return nil, fmt.Errorf("opening file: %w", err)
+		return nil, err
 	}
 	dr, err := decompress.Reader(ctxReader{ctx: ctx, r: &limitedSource{r: f, limit: readLimit}})
 	if err != nil {
@@ -59,6 +61,46 @@ func Resolve(ctx context.Context, data, file string, readLimit int64) (io.ReadCl
 	}
 	// decompress.Reader never closes its source, so the file stays ours.
 	return composite{r: ctxReader{ctx: ctx, r: dr}, closers: []io.Closer{dr, f}}, nil
+}
+
+// openRegular opens name for reading, and accepts it only if it is a regular
+// file. Anything else can hang the server or read what is not a gob file: a
+// FIFO blocks the open until some writer appears, and a path to a pipe the
+// server holds, such as /dev/stdin, would read its own JSON-RPC input. The
+// open is non-blocking, so a FIFO cannot hold it up, and the check is made on
+// the opened file, so the path cannot be swapped between check and open.
+// Reads from a regular file never block, so the flag changes nothing after.
+func openRegular(name string) (*os.File, error) {
+	f, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, fmt.Errorf("opening file: %w", err)
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, fmt.Errorf("opening file: %w", err)
+	}
+	if mode := fi.Mode(); !mode.IsRegular() {
+		f.Close()
+		return nil, fmt.Errorf("opening file: %s is %s, not a regular file", name, fileKind(mode))
+	}
+	return f, nil
+}
+
+// fileKind names the kind of file a non-regular mode describes.
+func fileKind(mode fs.FileMode) string {
+	switch {
+	case mode.IsDir():
+		return "a directory"
+	case mode&fs.ModeNamedPipe != 0:
+		return "a pipe" // a FIFO, or a pipe reached through /dev/fd or /proc
+	case mode&fs.ModeSocket != 0:
+		return "a socket"
+	case mode&fs.ModeDevice != 0:
+		return "a device"
+	default:
+		return "a special file"
+	}
 }
 
 // ctxReader reads from r until ctx is done, then reports ctx's error.

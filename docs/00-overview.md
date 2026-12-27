@@ -59,7 +59,10 @@ Every tool takes its input the same way. Provide **exactly one** of:
 
 - `data`: the raw gob bytes encoded as standard base64 (RFC 4648). Padding is
   optional; both padded and unpadded input decode.
-- `file`: an absolute path to a file the server process can read.
+- `file`: an absolute path to a file the server process can read. It must
+  be a regular file: a named pipe, a device, a directory, or a path such as
+  `/dev/stdin` that leads to a pipe is refused, since reading one could hang
+  the server or read its own input.
 
 Providing both, or neither, is an error. There is no default input and no
 implicit working directory.

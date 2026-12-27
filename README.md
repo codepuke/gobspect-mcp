@@ -210,7 +210,7 @@ env:     {}
 Every tool accepts **exactly one** of:
 
 - `data` (string): the raw gob bytes encoded as **standard base64** (RFC 4648, padding optional).
-- `file` (string): absolute path to a `.gob` file the server process can read.
+- `file` (string): absolute path to a `.gob` file the server process can read. It must be a regular file: a named pipe, a device, a directory, or a path such as `/dev/stdin` that leads to a pipe is refused, since reading one could hang the server or read its own input.
 
 Providing both, or neither, returns an error. A tool also rejects any argument it does not declare.
 

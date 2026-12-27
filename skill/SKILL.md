@@ -33,7 +33,7 @@ Use these tools when the user wants to:
 Every tool accepts **exactly one** of:
 
 - `data` (string): the raw gob bytes encoded as **standard base64** (RFC 4648, padding optional).
-- `file` (string): absolute path to a `.gob` file on the filesystem the server can read.
+- `file` (string): absolute path to a `.gob` file on the filesystem the server can read. It must be a regular file; pipes (including `/dev/stdin`), devices and directories are refused.
 
 Providing both, or neither, is an error. Every tool also rejects an argument it does not declare: `gob_schema` and `gob_types` take only `data`/`file`, `read_limit` and `output_limit` (no `time_format`).
 
