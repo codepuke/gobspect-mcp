@@ -34,6 +34,7 @@ func TestLimits_Validation(t *testing.T) {
 		{"read limit over max", tools.DecodeInput{ReadLimit: ptrInt64(1<<30 + 1)}, "exceeds the maximum"},
 		{"output limit zero", tools.DecodeInput{OutputLimit: ptrInt(0)}, "output_limit must be positive"},
 		{"output limit negative", tools.DecodeInput{OutputLimit: ptrInt(-5)}, "output_limit must be positive"},
+		{"output limit under min", tools.DecodeInput{OutputLimit: ptrInt(255)}, "output_limit 255 is below the minimum of 256"},
 		{"output limit over max", tools.DecodeInput{OutputLimit: ptrInt(16<<20 + 1)}, "exceeds the maximum"},
 	}
 
@@ -93,7 +94,7 @@ func TestLimits_ReadLimitStopsDecompressionBomb(t *testing.T) {
 		OutputLimit: ptrInt(64 << 10),
 	})
 	assert.Contains(t, out, "output truncated")
-	assert.LessOrEqual(t, len(out), 64<<10+len("... output truncated at 65536 bytes; narrow the query, lower limit, or raise output_limit\n"))
+	assert.LessOrEqual(t, len(out), 64<<10)
 }
 
 // Decode truncates between whole values and says so.
@@ -171,7 +172,7 @@ func TestLimits_TabularTruncatesAtRecordBoundary(t *testing.T) {
 						require.True(t, strings.HasSuffix(out, notice), "limit %d: no notice at the end: %q", limit, out)
 						kept := strings.TrimSuffix(out, notice)
 
-						assert.LessOrEqual(t, len(kept), limit)
+						assert.LessOrEqual(t, len(out), limit, "limit %d: the response, notice included, passes the limit", limit)
 						assert.True(t, utf8.ValidString(kept), "limit %d: split a UTF-8 sequence: %q", limit, kept)
 						require.True(t, strings.HasPrefix(full, kept), "limit %d: not a prefix of the whole output: %q", limit, kept)
 						assert.True(t, ends[len(kept)], "limit %d: cut inside a record: %q", limit, kept)
@@ -206,18 +207,43 @@ func recordEnds(t *testing.T, s, format string) map[int]bool {
 	}
 }
 
+// wideRecord has enough fields, with long enough names, that its schema
+// and its renderings pass the minimum output_limit.
+type wideRecord struct {
+	AlphaMeasurement, BravoMeasurement, CharlieMeasurement, DeltaMeasurement int
+	EchoMeasurement, FoxtrotMeasurement, GolfMeasurement, HotelMeasurement   int
+	IndiaMeasurement, JulietMeasurement, KiloMeasurement, LimaMeasurement    int
+	MikeMeasurement, NovemberMeasurement, OscarMeasurement, PapaMeasurement  int
+	QuebecMeasurement, RomeoMeasurement, SierraMeasurement, TangoMeasurement int
+	Labels                                                                   map[string]string
+	Children                                                                 []tabA
+}
+
+func wideRecords(t *testing.T, n int) string {
+	t.Helper()
+	var vals []any
+	for i := range n {
+		m := i + 1 // gob omits zero fields
+		vals = append(vals, wideRecord{
+			m, m, m, m, m, m, m, m, m, m, m, m, m, m, m, m, m, m, m, m,
+			map[string]string{"k": "v"}, []tabA{{ID: m, Text: "child"}},
+		})
+	}
+	return encodeGob(t, vals...)
+}
+
 // types and keys return one JSON document, so they refuse rather than truncate.
 func TestLimits_JSONToolsRefuseRatherThanTruncate(t *testing.T) {
 	t.Run("types", func(t *testing.T) {
 		_, _, err := tools.HandleTypesForTest(context.Background(), &mcp.CallToolRequest{},
-			tools.TypesInput{File: fixturePath("nested.gob"), OutputLimit: ptrInt(16)})
+			tools.TypesInput{Data: wideRecords(t, 1), OutputLimit: ptrInt(256)})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "exceeds output_limit")
 	})
 
 	t.Run("keys", func(t *testing.T) {
 		_, _, err := tools.HandleKeysForTest(context.Background(), &mcp.CallToolRequest{},
-			tools.KeysInput{File: fixturePath("simple_struct.gob"), OutputLimit: ptrInt(2)})
+			tools.KeysInput{Data: wideRecords(t, 1), OutputLimit: ptrInt(256)})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "exceeds output_limit")
 	})
@@ -225,10 +251,56 @@ func TestLimits_JSONToolsRefuseRatherThanTruncate(t *testing.T) {
 
 func TestLimits_SchemaTruncates(t *testing.T) {
 	result, _, err := tools.HandleSchemaForTest(context.Background(), &mcp.CallToolRequest{},
-		tools.SchemaInput{File: fixturePath("nested.gob"), OutputLimit: ptrInt(20)})
+		tools.SchemaInput{Data: wideRecords(t, 1), OutputLimit: ptrInt(256)})
 	require.NoError(t, err)
 	out := result.Content[0].(*mcp.TextContent).Text
-	assert.Contains(t, out, "output truncated at 20 bytes")
+	assert.Contains(t, out, "output truncated at 256 bytes")
+}
+
+// The truncation notice counts toward output_limit, and a result that fits
+// is returned whole: for every limit from well below the whole result's
+// length to just past it.
+func TestLimits_NoticeFitsInsideOutputLimit(t *testing.T) {
+	data := wideRecords(t, 300)
+	req := &mcp.CallToolRequest{}
+	calls := map[string]func(limit int) (*mcp.CallToolResult, any, error){
+		"gob_schema": func(limit int) (*mcp.CallToolResult, any, error) {
+			return tools.HandleSchemaForTest(context.Background(), req, tools.SchemaInput{Data: data, OutputLimit: &limit})
+		},
+		"gob_decode pretty": func(limit int) (*mcp.CallToolResult, any, error) {
+			return tools.HandleDecodeForTest(context.Background(), req, tools.DecodeInput{Data: data, OutputLimit: &limit})
+		},
+		"gob_decode json": func(limit int) (*mcp.CallToolResult, any, error) {
+			return tools.HandleDecodeForTest(context.Background(), req, tools.DecodeInput{Data: data, Format: "json", Compact: true, OutputLimit: &limit})
+		},
+		"gob_decode values smaller than the notice": func(limit int) (*mcp.CallToolResult, any, error) {
+			return tools.HandleDecodeForTest(context.Background(), req, tools.DecodeInput{Data: data, Query: "AlphaMeasurement", OutputLimit: &limit})
+		},
+		"gob_tabular": func(limit int) (*mcp.CallToolResult, any, error) {
+			return tools.HandleTabularForTest(context.Background(), req, tools.TabularInput{Data: data, OutputLimit: &limit})
+		},
+	}
+
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			res, _, err := call(16 << 20)
+			require.NoError(t, err)
+			full := resultText(t, res)
+			require.Greater(t, len(full), 256+150, "the test needs a result well past the minimum")
+
+			for limit := len(full) - 150; limit <= len(full)+2; limit++ {
+				res, _, err := call(limit)
+				require.NoError(t, err)
+				out := resultText(t, res)
+				if limit >= len(full) {
+					assert.Equal(t, full, out, "limit %d: a result of %d bytes fits, so it must come back whole", limit, len(full))
+					continue
+				}
+				assert.LessOrEqual(t, len(out), limit, "limit %d: the response, notice included, passes the limit", limit)
+				assert.True(t, strings.HasSuffix(out, truncationNoticeFor(limit)), "limit %d: no notice: %q", limit, out)
+			}
+		})
+	}
 }
 
 type listNode struct {

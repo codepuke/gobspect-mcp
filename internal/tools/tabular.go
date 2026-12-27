@@ -33,7 +33,7 @@ type TabularInput struct {
 	MaxBytes        *int   `json:"max_bytes,omitempty"         jsonschema:"Truncation limit for byte slices (0 = no limit; default 64)"`
 	TimeFormat      string `json:"time_format,omitempty"       jsonschema:"Go time layout for time.Time values (default: RFC3339Nano)"`
 	ReadLimit       *int64 `json:"read_limit,omitempty"        jsonschema:"Max decompressed bytes to read from the input (default 67108864, max 1073741824)"`
-	OutputLimit     *int   `json:"output_limit,omitempty"      jsonschema:"Max response bytes before truncation (default 1048576, max 16777216)"`
+	OutputLimit     *int   `json:"output_limit,omitempty"      jsonschema:"Max response bytes, truncation notice included (default 1048576, min 256, max 16777216)"`
 }
 
 func registerTabular(s *mcp.Server) {
@@ -150,12 +150,11 @@ func handleTabular(ctx context.Context, _ *mcp.CallToolRequest, in TabularInput)
 
 	out := buf.buf.String()
 	if buf.truncated {
+		clamp := clampToCSVRecord
 		if tabFormat == tabular.TSV {
-			out = clampToLine(out, outputLimit) // TSV escapes newlines in cells
-		} else {
-			out = clampToCSVRecord(out, outputLimit)
+			clamp = clampToLine // TSV escapes newlines in cells
 		}
-		out += truncationNotice(outputLimit)
+		out = truncated(out, outputLimit, clamp)
 	}
 
 	return &mcp.CallToolResult{

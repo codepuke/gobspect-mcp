@@ -14,7 +14,7 @@ type TypesInput struct {
 	Data        string `json:"data,omitempty"         jsonschema:"Base64-encoded gob bytes"`
 	File        string `json:"file,omitempty"         jsonschema:"Absolute path to a gob file"`
 	ReadLimit   *int64 `json:"read_limit,omitempty"   jsonschema:"Max decompressed bytes to read from the input (default 67108864, max 1073741824)"`
-	OutputLimit *int   `json:"output_limit,omitempty" jsonschema:"Max response bytes before truncation (default 1048576, max 16777216)"`
+	OutputLimit *int   `json:"output_limit,omitempty" jsonschema:"Max response bytes, truncation notice included (default 1048576, min 256, max 16777216)"`
 }
 
 func registerTypes(s *mcp.Server) {

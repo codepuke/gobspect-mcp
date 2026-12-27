@@ -34,7 +34,7 @@ type DecodeInput struct {
 	Bytes           string `json:"bytes,omitempty"             jsonschema:"Byte rendering: hex (default), base64, or literal"`
 	MaxBytes        *int   `json:"max_bytes,omitempty"         jsonschema:"Truncation limit for byte slices (0 = no limit; default 64)"`
 	ReadLimit       *int64 `json:"read_limit,omitempty"        jsonschema:"Max decompressed bytes to read from the input (default 67108864, max 1073741824)"`
-	OutputLimit     *int   `json:"output_limit,omitempty"      jsonschema:"Max response bytes before truncation (default 1048576, max 16777216)"`
+	OutputLimit     *int   `json:"output_limit,omitempty"      jsonschema:"Max response bytes, truncation notice included (default 1048576, min 256, max 16777216)"`
 }
 
 func registerDecode(s *mcp.Server) {
@@ -136,19 +136,21 @@ func handleDecode(ctx context.Context, _ *mcp.CallToolRequest, in DecodeInput) (
 	}
 
 	// Each result renders straight into the capped response, so a value too
-	// big for what is left stops rendering at the limit; it is then dropped
-	// whole, and the response ends between values. The bufio.Writer is
-	// flushed after every value, to find where each one ends.
+	// big for what is left stops rendering at the limit. A truncated
+	// response then ends after the last whole value that leaves room for
+	// the notice, at fit. The bufio.Writer is flushed after every value, to
+	// find where each one ends.
 	out := &output{ctx: ctx, limit: outputLimit}
 	bw := bufio.NewWriter(out)
+	notice := truncationNotice(outputLimit)
+	fit := 0
 	matched, err := p.Run(stream, func(v gobspect.Value) error {
-		end := out.buf.Len()
 		err := gq.Render(bw, v, renderOpts)
 		if err == nil {
 			err = bw.Flush()
 		}
-		if err != nil {
-			out.buf.Truncate(end)
+		if err == nil && out.buf.Len()+len(notice) <= outputLimit {
+			fit = out.buf.Len()
 		}
 		return err
 	})
@@ -164,7 +166,8 @@ func handleDecode(ctx context.Context, _ *mcp.CallToolRequest, in DecodeInput) (
 
 	buf := &out.buf
 	if out.truncated {
-		buf.WriteString(truncationNotice(outputLimit))
+		buf.Truncate(fit)
+		buf.WriteString(notice)
 	}
 
 	if queryExpr != "" && !matched {

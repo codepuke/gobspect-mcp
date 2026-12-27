@@ -228,7 +228,7 @@ therefore have a ceiling. Every tool accepts both limits:
 | Parameter | Default | Maximum | Bounds |
 |---|---|---|---|
 | `read_limit` | 64 MiB | 1 GiB | **Decompressed** bytes read from the input |
-| `output_limit` | 1 MiB | 16 MiB | Response bytes |
+| `output_limit` | 1 MiB | 16 MiB | Response bytes, the truncation notice included; at least 256 |
 
 Both take a byte count: the defaults are `67108864` and `1048576`, the
 maximums `1073741824` and `16777216`.
@@ -238,11 +238,21 @@ small compressed input can expand enormously, and capping the compressed size
 would not stop it.
 
 Zero is rejected for both. Unlimited is precisely the configuration these
-limits exist to prevent.
+limits exist to prevent. An `output_limit` below 256 is rejected too, since
+the truncation notice needs the room.
 
 ### What happens at the output limit
 
-The tools differ, because their output has different natural boundaries:
+A result that fits in `output_limit` comes back whole. One that does not is
+cut short, and its last line is a notice:
+
+```text
+... output truncated at 1048576 bytes; narrow the query, lower limit, or raise output_limit
+```
+
+The notice counts toward the limit, so a truncated response is never longer
+than `output_limit`. Where the cut falls differs per tool, because their
+output has different natural boundaries:
 
 | Tool | Behavior at `output_limit` |
 |---|---|

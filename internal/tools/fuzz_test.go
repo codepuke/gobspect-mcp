@@ -264,14 +264,13 @@ func resultText(t *testing.T, result *mcp.CallToolResult) string {
 	return tc.Text
 }
 
-// The response must respect the caller's output limit, allowing for the
-// truncation notice appended past it.
+// The response, truncation notice included, must respect the caller's
+// output limit.
 func assertWithinOutputLimit(t *testing.T, result *mcp.CallToolResult) {
 	t.Helper()
 	text := resultText(t, result)
-	max := fuzzOutputLimit + len(truncationNoticeFor(fuzzOutputLimit))
-	if len(text) > max {
-		t.Fatalf("response of %d bytes exceeds output limit %d (+notice)", len(text), fuzzOutputLimit)
+	if len(text) > fuzzOutputLimit {
+		t.Fatalf("response of %d bytes exceeds output limit %d", len(text), fuzzOutputLimit)
 	}
 }
 

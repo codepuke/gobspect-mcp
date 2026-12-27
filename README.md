@@ -239,9 +239,9 @@ Every tool accepts two limits, because all input is untrusted and the whole form
 | Parameter | Default | Maximum | Description |
 |-----------|---------|---------|-------------|
 | `read_limit` | 67108864 (64 MiB) | 1073741824 (1 GiB) | Maximum **decompressed** bytes read from the input. Stops decompression bombs: a small compressed input can expand enormously. |
-| `output_limit` | 1048576 (1 MiB) | 16777216 (16 MiB) | Maximum response bytes. |
+| `output_limit` | 1048576 (1 MiB) | 16777216 (16 MiB) | Maximum response bytes, the truncation notice included. At least 256. |
 
-Zero is not accepted for either — unlimited is the configuration these guard against. What happens at the output limit differs per tool, because their output has different natural boundaries:
+Zero is not accepted for either — unlimited is the configuration these guard against — and `output_limit` must be at least 256, which leaves room for the notice. A result that fits in `output_limit` comes back whole. One that does not is cut short so that what is kept and a final line, `... output truncated at N bytes; narrow the query, lower limit, or raise output_limit`, fit together. Where the cut falls differs per tool, because their output has different natural boundaries:
 
 | Tool | Behavior at `output_limit` |
 |------|---------------------------|

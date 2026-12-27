@@ -18,7 +18,7 @@ type KeysInput struct {
 	Index       *int   `json:"index,omitempty"       jsonschema:"Use only the Nth top-level value (0-based); omit for first"`
 	TimeFormat  string `json:"time_format,omitempty" jsonschema:"Go time layout for time.Time values (default: RFC3339Nano)"`
 	ReadLimit   *int64 `json:"read_limit,omitempty"   jsonschema:"Max decompressed bytes to read from the input (default 67108864, max 1073741824)"`
-	OutputLimit *int   `json:"output_limit,omitempty" jsonschema:"Max response bytes before truncation (default 1048576, max 16777216)"`
+	OutputLimit *int   `json:"output_limit,omitempty" jsonschema:"Max response bytes, truncation notice included (default 1048576, min 256, max 16777216)"`
 }
 
 func registerKeys(s *mcp.Server) {

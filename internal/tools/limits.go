@@ -21,6 +21,7 @@ const (
 	maxReadLimit     int64 = 1 << 30  // 1 GiB
 
 	defaultOutputLimit = 1 << 20  // 1 MiB of response text
+	minOutputLimit     = 256      // room for the truncation notice and more
 	maxOutputLimit     = 16 << 20 // 16 MiB
 )
 
@@ -71,6 +72,8 @@ func resolveLimits(readLimit *int64, outputLimit *int) (int64, int, error) {
 		switch {
 		case output <= 0:
 			return 0, 0, fmt.Errorf("output_limit must be positive; unlimited is not supported")
+		case output < minOutputLimit:
+			return 0, 0, fmt.Errorf("output_limit %d is below the minimum of %d", output, minOutputLimit)
 		case output > maxOutputLimit:
 			return 0, 0, fmt.Errorf("output_limit %d exceeds the maximum of %d", output, maxOutputLimit)
 		}
@@ -79,8 +82,9 @@ func resolveLimits(readLimit *int64, outputLimit *int) (int64, int, error) {
 	return read, output, nil
 }
 
-// truncationNotice is appended, on its own line, to any response cut short by
-// the output limit.
+// truncationNotice ends, on its own line, any response cut short by the
+// output limit. It counts toward the limit: a truncated response is trimmed
+// to leave room for it, and minOutputLimit always does.
 func truncationNotice(limit int) string {
 	return fmt.Sprintf("... output truncated at %d bytes; narrow the query, lower limit, or raise output_limit\n", limit)
 }
@@ -144,11 +148,9 @@ func clampToCSVRecord(s string, limit int) string {
 	}
 }
 
-// capText applies the output limit to a fully-formed text response, truncating
-// at a line boundary and appending the notice.
-func capText(s string, limit int) string {
-	if len(s) <= limit {
-		return s
-	}
-	return clampToLine(s, limit) + truncationNotice(limit)
+// truncated returns the response for output cut short at limit: s trimmed
+// by clamp to what fits beside the truncation notice, then the notice.
+func truncated(s string, limit int, clamp func(s string, limit int) string) string {
+	notice := truncationNotice(limit)
+	return clamp(s, limit-len(notice)) + notice
 }
