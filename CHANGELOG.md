@@ -67,6 +67,12 @@ has a test that failed before it.
   with part of a row, the notice glued to it, sometimes inside a UTF-8
   sequence. CSV is now trimmed where a whole record ends, so a quoted cell
   that holds a newline is never split.
+- **`gob_keys` lists a long slice's indices without building them first.**
+  It took every index as a string before checking `output_limit`: on one
+  `[]int` of 16 million zeros it peaked at 1.4 to 1.7 GB and took 5.4 to
+  6.1 s to report that the list does not fit. The indices are now written
+  as they are made, so the same call takes 1.1 GB and 2 s, what decoding
+  the slice costs.
 - **`gob_types` keeps no values.** It collected every value to read the
   type table: 622 MB for 3.3 million small records, now 17 MB.
 - **An error the read limit caused says what to do**: it ends `; raise

@@ -1,11 +1,18 @@
 package tools_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/gob"
 	"encoding/json"
+	"fmt"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/codepuke/gobspect"
 	"github.com/codepuke/gobspect-mcp/internal/tools"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -113,4 +120,74 @@ func TestHandleKeys_QuotesKeysJSONCannotCarry(t *testing.T) {
 		"ctrl\x1b",
 		"<tag> & é",
 	}, got)
+}
+
+// The index keys of a slice or array are produced as they are written, not
+// built up front: for a long slice the strings cost more than the decoded
+// value itself. One []int of a million zeros decodes in about 90 MB of
+// allocation; listing its keys took 140 MB more.
+func TestHandleKeys_LongSliceCostsNoMoreThanDecoding(t *testing.T) {
+	data := encodeGob(t, make([]int, 1<<20))
+	raw, err := base64.StdEncoding.DecodeString(data)
+	require.NoError(t, err)
+
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	_, err = gobspect.New().Stream(bytes.NewReader(raw)).Collect()
+	runtime.ReadMemStats(&after)
+	require.NoError(t, err)
+	decoding := after.TotalAlloc - before.TotalAlloc
+
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	_, _, err = tools.HandleKeysForTest(context.Background(), &mcp.CallToolRequest{}, tools.KeysInput{Data: data})
+	runtime.ReadMemStats(&after)
+	require.Error(t, err, "a million keys do not fit in the default output_limit")
+	listing := after.TotalAlloc - before.TotalAlloc
+
+	assert.Less(t, listing, decoding+16<<20,
+		"gob_keys allocated %d bytes where decoding takes %d: the keys were built up front", listing, decoding)
+}
+
+// Index keys come out exactly as a list of every index would: for slices
+// and arrays, empty or not, inside an interface or not, and in the size an
+// oversized result reports.
+func TestHandleKeys_IndexKeys(t *testing.T) {
+	type holder struct{ V any }
+	gob.Register([]string(nil))
+	indices := func(n int) string {
+		keys := make([]string, n)
+		for i := range keys {
+			keys[i] = strconv.Itoa(i)
+		}
+		b, err := json.Marshal(keys)
+		require.NoError(t, err)
+		return string(b)
+	}
+
+	cases := []struct {
+		name  string
+		data  string
+		query string
+		want  string
+	}{
+		{"slice", gobBase64(t, make([]int, 1000)), "", indices(1000)},
+		{"empty slice", gobBase64(t, []int{}), "", `[]`},
+		{"array", gobBase64(t, [12]int{}), "", indices(12)},
+		{"nested slice", gobBase64(t, struct{ S [][]int }{S: [][]int{{1, 2, 3}}}), "S.0", indices(3)},
+		{"slice in an interface", gobBase64(t, holder{V: []string{"a", "b"}}), "V", indices(2)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, callKeys(t, tools.KeysInput{Data: tc.data, Query: tc.query}))
+		})
+	}
+
+	t.Run("oversized", func(t *testing.T) {
+		_, _, err := tools.HandleKeysForTest(context.Background(), &mcp.CallToolRequest{},
+			tools.KeysInput{Data: gobBase64(t, make([]int, 100_000)), OutputLimit: ptrInt(1000)})
+		require.Error(t, err)
+		assert.Equal(t, fmt.Sprintf("output of %d bytes exceeds output_limit of 1000; raise output_limit", len(indices(100_000))), err.Error())
+	})
 }

@@ -80,41 +80,95 @@ func handleKeys(ctx context.Context, _ *mcp.CallToolRequest, in KeysInput) (*mcp
 		return nil, nil, fmt.Errorf("stream has no value at index %d", targetIdx)
 	}
 
-	keys, ok := query.KeysPath(target, path)
+	node, ok := query.GetPath(target, path)
 	if !ok {
 		return nil, nil, fmt.Errorf("path %q not found or node has no navigable keys", in.Query)
 	}
 
-	// A truncated JSON document would not parse, so a response over the
-	// limit is refused rather than cut. Its size is still counted to the
-	// end, for the error, but no more of it is kept than fits.
-	var out bytes.Buffer
-	size := len("[]")
-	out.WriteByte('[')
-	for i, k := range keys {
-		b, err := json.Marshal(keyText(k))
-		if err != nil {
-			return nil, nil, fmt.Errorf("marshaling keys: %w", err)
+	list := keyList{limit: outputLimit}
+	if n, ok := elemCount(node); ok {
+		// A slice's or array's keys are its indices, made as they are
+		// written: built up front, the strings of a long slice would take
+		// more memory than the decoded slice itself.
+		var key []byte
+		for i := range n {
+			key = append(strconv.AppendInt(append(key[:0], '"'), int64(i), 10), '"')
+			list.add(key)
 		}
-		if i > 0 {
-			size++
+	} else {
+		// The zero Path is the identity, so this lists node's own keys.
+		keys, ok := query.KeysPath(node, query.Path{})
+		if !ok {
+			return nil, nil, fmt.Errorf("path %q not found or node has no navigable keys", in.Query)
 		}
-		size += len(b)
-		if size <= outputLimit {
-			if i > 0 {
-				out.WriteByte(',')
+		for _, k := range keys {
+			key, err := json.Marshal(keyText(k))
+			if err != nil {
+				return nil, nil, fmt.Errorf("marshaling keys: %w", err)
 			}
-			out.Write(b)
+			list.add(key)
 		}
 	}
-	out.WriteByte(']')
-	if size > outputLimit {
-		return nil, nil, fmt.Errorf("output of %d bytes exceeds output_limit of %d; raise output_limit", size, outputLimit)
+	text, err := list.text()
+	if err != nil {
+		return nil, nil, err
 	}
 
 	return &mcp.CallToolResult{
-		Content: []mcp.Content{&mcp.TextContent{Text: out.String()}},
+		Content: []mcp.Content{&mcp.TextContent{Text: text}},
 	}, nil, nil
+}
+
+// elemCount reports the number of elements of a slice or array value,
+// through any interfaces it sits in, and whether v is one.
+func elemCount(v gobspect.Value) (int, bool) {
+	switch u := gobspect.Unwrap(v).(type) {
+	case gobspect.SliceValue:
+		return len(u.Elems), true
+	case gobspect.ArrayValue:
+		return len(u.Elems), true
+	}
+	return 0, false
+}
+
+// keyList writes keys as one JSON array. A truncated JSON document would not
+// parse, so a list over limit is refused rather than cut; its size is still
+// counted to the end, for the error, but no more of it is kept than fits.
+type keyList struct {
+	out   bytes.Buffer
+	n     int // keys added
+	size  int // bytes of the whole array, brackets included
+	limit int
+}
+
+// add appends key, a JSON string.
+func (l *keyList) add(key []byte) {
+	if l.n == 0 {
+		l.size = len("[]")
+		l.out.WriteByte('[')
+	} else {
+		l.size++ // the comma
+	}
+	l.size += len(key)
+	if l.size <= l.limit {
+		if l.n > 0 {
+			l.out.WriteByte(',')
+		}
+		l.out.Write(key)
+	}
+	l.n++
+}
+
+// text returns the array, or an error if it does not fit in the limit.
+func (l *keyList) text() (string, error) {
+	if l.n == 0 {
+		return "[]", nil
+	}
+	if l.size > l.limit {
+		return "", fmt.Errorf("output of %d bytes exceeds output_limit of %d; raise output_limit", l.size, l.limit)
+	}
+	l.out.WriteByte(']')
+	return l.out.String(), nil
 }
 
 // keyText is how gob_keys writes a key. JSON strings hold only valid UTF-8,

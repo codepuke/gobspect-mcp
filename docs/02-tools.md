@@ -309,7 +309,7 @@ Linux/amd64:
 |---|---|---|
 | `gob_decode`, pretty or json | One `[]int` of 16 million zeros, 16 MiB | 1.1 GB, 66 bytes per input byte |
 | `gob_tabular` | The same | 1.1 GB |
-| `gob_keys` | The same, listing 16 million indices | 1.4 to 1.9 GB across runs |
+| `gob_keys` | The same, listing its 16 million indices | 1.1 GB: the indices are written as they are made, so listing costs no more than decoding |
 | `gob_decode` with `sort` | 880,000 small records, 16 MiB | 443 MB, 28 bytes per input byte |
 | `gob_tabular` with `hetero: "union"` | The same | 558 MB |
 | `gob_decode` without `sort` | The same | 26 MB: results stream |
