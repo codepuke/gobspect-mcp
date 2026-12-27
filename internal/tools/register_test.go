@@ -32,8 +32,9 @@ func connect(t *testing.T) *mcp.ClientSession {
 }
 
 // TestRegister_TimeFormat pins which tools take time_format. Schema and type
-// metadata hold no time values, so gob_schema and gob_types do not declare it,
-// and the SDK rejects an argument a tool does not declare.
+// metadata hold no time values, and gob_keys lists field names, indices and
+// string map keys, none of which a time layout can change, so those three do
+// not declare it, and the SDK rejects an argument a tool does not declare.
 func TestRegister_TimeFormat(t *testing.T) {
 	t.Parallel()
 	session := connect(t)
@@ -44,7 +45,7 @@ func TestRegister_TimeFormat(t *testing.T) {
 	}{
 		{"gob_schema", false},
 		{"gob_types", false},
-		{"gob_keys", true},
+		{"gob_keys", false},
 		{"gob_decode", true},
 		{"gob_tabular", true},
 	}

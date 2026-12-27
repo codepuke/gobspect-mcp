@@ -292,7 +292,7 @@ Types annotated `// GobEncoder` or `// BinaryMarshaler` (`// TextMarshaler` in s
 
 Optional parameters: `read_limit`, `output_limit`.
 
-Since v0.4.1, `gob_schema` and `gob_types` no longer take `time_format`: their output holds no time values, so it never had an effect. The server rejects any argument a tool does not declare, so a caller that still sends it gets an error instead of a result:
+`gob_schema` and `gob_types` no longer take `time_format` (since v0.4.1), nor does `gob_keys` (since v0.5.0): their output holds no time values, so it never had an effect. The server rejects any argument a tool does not declare, so a caller that still sends it gets an error instead of a result:
 
 ```text
 validating "arguments": validating root: unexpected additional properties ["time_format"]
@@ -420,7 +420,6 @@ List navigable keys at a given path. Returns a JSON string array.
 | `data` / `file` | — | Input source (one required) |
 | `query` | `""` | Path to navigate to before listing keys |
 | `index` | 0 | Which top-level value to inspect (0-based); omit for the first |
-| `time_format` | RFC3339Nano | Go time layout for `time.Time` |
 | `read_limit` | 16 MiB | Max decompressed input bytes |
 | `output_limit` | 1 MiB | Max response bytes |
 

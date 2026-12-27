@@ -59,13 +59,6 @@ func TestHandleKeys_PathNotFound(t *testing.T) {
 	}
 }
 
-func TestHandleKeys_TimeFormat(t *testing.T) {
-	out := callKeys(t, tools.KeysInput{File: fixturePath("simple_struct.gob"), TimeFormat: "2006-01-02"})
-	if !strings.Contains(out, "ID") {
-		t.Errorf("expected field names, got: %s", out)
-	}
-}
-
 func TestHandleKeys_IndexOutOfBounds(t *testing.T) {
 	idx := 99
 	_, _, err := tools.HandleKeysForTest(context.Background(), &mcp.CallToolRequest{}, tools.KeysInput{

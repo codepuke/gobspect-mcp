@@ -35,7 +35,7 @@ Every tool accepts **exactly one** of:
 - `data` (string): the raw gob bytes encoded as **standard base64** (RFC 4648, padding optional).
 - `file` (string): absolute path to a `.gob` file on the filesystem the server can read. It must be a regular file; pipes (including `/dev/stdin`), devices and directories are refused.
 
-Providing both, or neither, is an error, and so is a relative path. Every tool also rejects an argument it does not declare: `gob_schema` and `gob_types` take only `data`/`file`, `read_limit` and `output_limit` (no `time_format`). Like gq, the tools also reject an argument that would have no effect (`raw`, `bytes` or `max_bytes` with json; `compact` or `large_ints` with pretty; `sort_desc`/`sort_fold`/`sort_drop_missing` without `sort`) and a negative `offset`, `limit` or `max_bytes`: leave such arguments out instead of sending defaults.
+Providing both, or neither, is an error, and so is a relative path. Every tool also rejects an argument it does not declare: `gob_schema` and `gob_types` take only `data`/`file`, `read_limit` and `output_limit`, and `gob_keys` adds only `query` and `index`: none of the three takes `time_format`. Like gq, the tools also reject an argument that would have no effect (`raw`, `bytes` or `max_bytes` with json; `compact` or `large_ints` with pretty; `sort_desc`/`sort_fold`/`sort_drop_missing` without `sort`) and a negative `offset`, `limit` or `max_bytes`: leave such arguments out instead of sending defaults.
 
 **To base64-encode a file for inline use:**
 ```bash

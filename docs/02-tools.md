@@ -218,7 +218,10 @@ only way to discover map keys: a schema shows that a field is a
 |---|---|---|
 | `query` | `""` | Path to navigate to before listing keys |
 | `index` | `0` | Use only the Nth top-level value (0-based) |
-| `time_format` | RFC3339Nano | Go time layout for `time.Time` values |
+
+There is no `time_format`, since v0.5.0: field names, indices and string map
+keys are the same whatever the time layout, and so is what a query selects,
+because filters compare only strings and numbers. Sending it is an error.
 
 **`index` defaults differently here.** `gob_decode` and `gob_tabular` process
 every top-level value in the stream when `index` is omitted; `gob_keys`
