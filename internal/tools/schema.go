@@ -50,7 +50,7 @@ func handleSchema(ctx context.Context, _ *mcp.CallToolRequest, in SchemaInput) (
 	}
 	text := out.buf.String()
 	if out.truncated {
-		text = truncated(text, outputLimit, clampToLine)
+		text = truncatedResponse(text, outputLimit, clampToLine)
 	}
 
 	return &mcp.CallToolResult{

@@ -1,7 +1,7 @@
-// Fuzzing baseline: 2026-08-19. Ran 4m per target, no failures, 7201 corpus
-// entries (72.1M execs): FuzzResolve 912, FuzzDecodeTool 1302, FuzzTabularTool
-// 1144, FuzzSchemaTool 947, FuzzTypesTool 1050, FuzzKeysTool 1199,
-// FuzzQueryAndSortInputs 747.
+// Fuzzing baseline: 2026-12-26. Ran 1m per target, no failures, 9801 corpus
+// entries (7.6M execs): FuzzResolve 1055, FuzzDecodeTool 1549, FuzzTabularTool
+// 1621, FuzzSchemaTool 1304, FuzzTypesTool 1356, FuzzKeysTool 1759,
+// FuzzQueryAndSortInputs 1157.
 package tools_test
 
 import (

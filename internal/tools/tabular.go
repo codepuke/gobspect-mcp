@@ -160,7 +160,7 @@ func handleTabular(ctx context.Context, _ *mcp.CallToolRequest, in TabularInput)
 		if tabFormat == tabular.TSV {
 			clamp = clampToLine // TSV escapes newlines in cells
 		}
-		out = truncated(out, outputLimit, clamp)
+		out = truncatedResponse(out, outputLimit, clamp)
 	}
 
 	return &mcp.CallToolResult{

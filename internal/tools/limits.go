@@ -21,7 +21,7 @@ import (
 //
 // The default read limit depends on the tool. gob_decode, gob_tabular and
 // gob_keys hold a whole decoded value, and with a sort every result, which
-// takes up to about 75 bytes of memory per input byte, so they default to
+// takes up to about 70 bytes of memory per input byte, so they default to
 // 16 MiB. gob_schema and gob_types keep no values, so their memory does not
 // grow with the stream, and they default to 64 MiB.
 const (
@@ -184,9 +184,9 @@ func clampToCSVRecord(s string, limit int) string {
 	}
 }
 
-// truncated returns the response for output cut short at limit: s trimmed
-// by clamp to what fits beside the truncation notice, then the notice.
-func truncated(s string, limit int, clamp func(s string, limit int) string) string {
+// truncatedResponse returns the response for output cut short at limit: s
+// trimmed by clamp to what fits beside the truncation notice, then the notice.
+func truncatedResponse(s string, limit int, clamp func(s string, limit int) string) string {
 	notice := truncationNotice(limit)
 	return clamp(s, limit-len(notice)) + notice
 }
