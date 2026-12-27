@@ -65,7 +65,8 @@ Every tool takes its input the same way. Provide **exactly one** of:
   the server or read its own input.
 
 Providing both, or neither, is an error. There is no default input and no
-implicit working directory.
+implicit working directory: a relative `file` is an error,
+`file must be an absolute path; got "data.gob"`.
 
 To produce base64 for the `data` form on Linux or macOS:
 

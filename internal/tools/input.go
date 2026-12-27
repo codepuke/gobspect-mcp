@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"syscall"
 
 	"github.com/codepuke/gobspect/decompress"
@@ -50,6 +51,11 @@ func Resolve(ctx context.Context, data, file string, readLimit int64) (io.ReadCl
 		return composite{r: ctxReader{ctx: ctx, r: dr}, closers: []io.Closer{dr}}, nil
 	}
 
+	// The server's working directory is wherever its client started it, which
+	// a caller cannot know, so a relative path has no meaning here.
+	if !filepath.IsAbs(file) {
+		return nil, fmt.Errorf("file must be an absolute path; got %q", file)
+	}
 	f, err := openRegular(file)
 	if err != nil {
 		return nil, err

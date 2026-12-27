@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/gob"
+	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -31,7 +33,12 @@ func fixtureBase64(t *testing.T, name string) string {
 	return base64.StdEncoding.EncodeToString(b)
 }
 
-// fixturePath returns the absolute path to a testdata file.
+// fixturePath returns the absolute path to a testdata file; the file input
+// takes nothing else.
 func fixturePath(name string) string {
-	return "testdata/" + name
+	p, err := filepath.Abs(filepath.Join("testdata", name))
+	if err != nil {
+		panic(fmt.Sprintf("fixturePath: %v", err))
+	}
+	return p
 }

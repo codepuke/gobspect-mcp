@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/gob"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -389,4 +390,16 @@ func writeXz(t *testing.T, path string, raw []byte) {
 func writeZipSingle(t *testing.T, path string, raw []byte) {
 	t.Helper()
 	require.NoError(t, os.WriteFile(path, zipToBytes(t, raw), 0o644))
+}
+
+// file must be absolute: the server has no working directory a caller can
+// know, so a relative path would resolve against wherever it was started.
+func TestResolve_RejectsRelativePath(t *testing.T) {
+	for _, path := range []string{"testdata/simple_struct.gob", "./testdata/simple_struct.gob", "simple_struct.gob"} {
+		t.Run(path, func(t *testing.T) {
+			_, err := tools.Resolve(context.Background(), "", path, testReadLimit)
+			require.Error(t, err)
+			assert.Equal(t, fmt.Sprintf("file must be an absolute path; got %q", path), err.Error())
+		})
+	}
 }
