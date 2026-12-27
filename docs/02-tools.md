@@ -291,6 +291,14 @@ Zero is rejected for both. Unlimited is precisely the configuration these
 limits exist to prevent. An `output_limit` below 256 is rejected too, since
 the truncation notice needs the room.
 
+Inline `data` has one more ceiling, set by the MCP SDK rather than this
+server: a single request over stdio may be at most 16 MiB, which leaves room
+for about 12 MiB of gob once it is base64-encoded. A larger request is not an
+error the tool can return. The server stops reading, writes `inbound
+JSON-RPC frame exceeded the configured maximum line length` to stderr and
+exits, and the client must start it again. Pass anything that large as
+`file`.
+
 ### Memory
 
 `read_limit` is also what bounds the server's memory, and the two groups of

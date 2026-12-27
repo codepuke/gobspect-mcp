@@ -6,6 +6,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Releases before v0.5.0 are described in their
 [GitHub release notes](https://github.com/codepuke/gobspect-mcp/releases).
 
+## v0.5.1
+
+Dependency updates, on gobspect v0.5.1.
+
+- **The MCP Go SDK is v1.9.1** (was v1.7.0). Its stdio transport now caps
+  one request at 16 MiB, so inline `data` holds at most about 12 MiB of
+  gob. A larger request ends the server, which logs `inbound JSON-RPC frame
+  exceeded the configured maximum line length` and exits, where before it
+  was read in full; `file` has no such limit. The SDK also refuses JSON
+  nested more than 1,000 levels deep. Tool errors still come back as tool
+  results.
+- github.com/codepuke/gobspect v0.5.1, github.com/klauspost/compress
+  v1.21.0 (zstd input), github.com/stretchr/testify v1.12.1, and newer
+  golang.org/x modules.
+
 ## v0.5.0
 
 Fixes from a bug hunt of the server, on gobspect v0.5.0. Several refuse

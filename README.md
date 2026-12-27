@@ -255,6 +255,8 @@ Zero is not accepted for either — unlimited is the configuration these guard a
 
 A stream that passes `read_limit` is an error ending `stream passes the read limit of N bytes; raise read_limit (the maximum is 1073741824)`.
 
+Inline `data` is also bounded by the MCP SDK's 16 MiB limit on one stdio request, about 12 MiB of gob after base64. A request over it ends the server (it logs `inbound JSON-RPC frame exceeded the configured maximum line length` and exits), so pass anything that large as `file`.
+
 `read_limit` is also what bounds the server's memory. `gob_decode`, `gob_tabular` and `gob_keys` hold a whole top-level value while they work on it, and with `sort` (or `gob_tabular`'s `union` mode) every result, and a decoded value takes far more memory than its encoding: up to about 70 bytes per input byte, so 1.1 GB for a 16 MiB stream that is one long slice of small numbers, whether `gob_decode` renders it or `gob_keys` lists its indices. `gob_schema` and `gob_types` decode every value but keep none: their memory does not grow with the stream (17 MB for 256 MiB of small records), only with its largest message, which gobspect caps at 64 MiB (290 MB for one such message). Raise `read_limit` on the first three only as far as the machine's memory allows. [Resource limits](docs/02-tools.md#resource-limits) has the measurements.
 
 ---

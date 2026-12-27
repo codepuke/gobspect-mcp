@@ -82,7 +82,8 @@ On Windows, in PowerShell:
 
 The `file` form avoids base64's 33% size inflation and keeps large streams out
 of the conversation, so prefer it whenever the server and the file are on the
-same machine.
+same machine. Inline `data` is limited to about 12 MiB of gob: a request over
+16 MiB ends the server (see [Resource limits](02-tools.md#resource-limits)).
 
 Every tool also takes `read_limit` and `output_limit`, which cap the bytes
 read and the bytes returned. See [Resource limits](02-tools.md#resource-limits).

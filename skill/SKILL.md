@@ -46,7 +46,7 @@ base64 < data.gob
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\data.gob"))
 ```
 
-If the user gives you a file path, always prefer `file` — it avoids transmitting large base64 blobs.
+If the user gives you a file path, always prefer `file` — it avoids transmitting large base64 blobs. Never send more than about 12 MiB of gob as `data`: a request over 16 MiB ends the server instead of returning an error.
 
 **Compressed input is auto-decompressed** on both `data` and `file`. The server sniffs the leading magic bytes, so detection does not depend on the file name:
 
