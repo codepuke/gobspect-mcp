@@ -38,8 +38,10 @@ func handleTypes(ctx context.Context, _ *mcp.CallToolRequest, in TypesInput) (*m
 
 	ins := gobspect.New(gobspect.WithReadLimit(readLimit))
 
+	// Schema drains the stream keeping no values, which is all the type
+	// table needs; the Schema itself is not used.
 	stream := ins.Stream(r)
-	if _, err := stream.Collect(); err != nil {
+	if _, err := stream.Schema(); err != nil {
 		return nil, nil, fmt.Errorf("decoding stream: %w", err)
 	}
 
