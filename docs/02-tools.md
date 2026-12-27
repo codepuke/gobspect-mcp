@@ -9,7 +9,12 @@ absolute path), described in [Input convention](00-overview.md#input-convention)
 plus `read_limit` and `output_limit`, described in
 [Resource limits](#resource-limits) below. The tables leave these shared
 parameters out. A tool rejects any argument it does not declare, so a
-misspelled parameter is an error rather than a silent no-op.
+misspelled parameter is an error rather than a silent no-op. As in gq, an
+argument that would have no effect is an error too: `raw`, `bytes` or
+`max_bytes` with `format: "json"`, `compact` or `large_ints` with pretty
+output, and `sort_desc`, `sort_fold` or `sort_drop_missing` without `sort`,
+each with a message such as `raw has no effect with format json`. So is a
+negative `offset`, `limit` or `max_bytes`.
 
 The examples run on the demo stream from gq's
 [Getting sample data](https://github.com/codepuke/gobspect/blob/main/cmd/gq/docs/00-overview.md#getting-sample-data),
@@ -104,13 +109,13 @@ Order{
 | `offset` | `0` | Skip the first N results |
 | `limit` | `0` | Stop after N results (0 = no limit) |
 | `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
-| `sort_desc` | `false` | Sort keys without an `:asc`/`:desc` suffix in descending order |
-| `sort_fold` | `false` | Case-insensitive string comparison when sorting |
-| `sort_drop_missing` | `false` | Exclude rows missing all sort keys |
-| `raw` | `false` | For string results, omit the surrounding quotes |
-| `compact` | `false` | Compact JSON, without indentation |
-| `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, or `literal` |
-| `max_bytes` | `64` | Truncation limit for byte slices (0 = no limit) |
+| `sort_desc` | `false` | Sort keys without an `:asc`/`:desc` suffix in descending order (needs `sort`) |
+| `sort_fold` | `false` | Case-insensitive string comparison when sorting (needs `sort`) |
+| `sort_drop_missing` | `false` | Exclude rows missing all sort keys (needs `sort`) |
+| `raw` | `false` | For string results, omit the surrounding quotes (pretty only) |
+| `compact` | `false` | Compact JSON, without indentation (json only) |
+| `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, or `literal` (pretty only) |
+| `max_bytes` | `64` | Truncation limit for byte slices (0 = no limit; pretty only) |
 | `null_on_miss` | `false` | Emit `null` instead of erroring when the query matches nothing |
 | `large_ints` | `"numbers"` | JSON rendering of integers beyond ±(2^53−1), which JavaScript rounds: `numbers` or `strings` (json only) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` values |
@@ -153,9 +158,9 @@ ID,Customer,PlacedAt
 | `offset` | `0` | Skip the first N results |
 | `limit` | `0` | Stop after N results (0 = no limit) |
 | `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
-| `sort_desc` | `false` | Sort keys without an `:asc`/`:desc` suffix in descending order |
-| `sort_fold` | `false` | Case-insensitive string comparison when sorting |
-| `sort_drop_missing` | `false` | Exclude rows missing all sort keys |
+| `sort_desc` | `false` | Sort keys without an `:asc`/`:desc` suffix in descending order (needs `sort`) |
+| `sort_fold` | `false` | Case-insensitive string comparison when sorting (needs `sort`) |
+| `sort_drop_missing` | `false` | Exclude rows missing all sort keys (needs `sort`) |
 | `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, or `literal` |
 | `max_bytes` | `64` | Truncation limit for byte slices (0 = no limit) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` values |

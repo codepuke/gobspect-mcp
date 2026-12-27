@@ -22,6 +22,7 @@ gobspect-mcp/
 ├── internal/tools/
 │   ├── input.go                # Resolve(ctx, data, file, readLimit) (io.ReadCloser, error)
 │   ├── limits.go               # read/output limits and the output-cap helpers
+│   ├── args.go                 # argument checks shared by gob_decode and gob_tabular
 │   ├── schema.go               # gob_schema tool handler
 │   ├── types.go                # gob_types tool handler
 │   ├── decode.go               # gob_decode tool handler

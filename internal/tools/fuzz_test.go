@@ -116,14 +116,17 @@ func FuzzDecodeTool(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, data string, knob uint8, query string) {
 		idx := int(knob % 4)
+		format := formats[int(knob)%len(formats)]
 		in := tools.DecodeInput{
-			Data:        data,
-			Query:       query,
-			Format:      formats[int(knob)%len(formats)],
-			Offset:      int(knob % 3),
-			Limit:       int(knob % 5),
-			Raw:         knob%2 == 0,
-			Compact:     knob%3 == 0,
+			Data:   data,
+			Query:  query,
+			Format: format,
+			Offset: int(knob % 3),
+			Limit:  int(knob % 5),
+			// raw applies to pretty output and compact to json only; the
+			// tool rejects either with the other format.
+			Raw:         format != "json" && knob%2 == 0,
+			Compact:     format == "json" && knob%2 == 0,
 			NullOnMiss:  knob%5 == 0,
 			ReadLimit:   ptrInt64(fuzzReadLimit),
 			OutputLimit: ptrInt(fuzzOutputLimit),

@@ -212,7 +212,7 @@ Every tool accepts **exactly one** of:
 - `data` (string): the raw gob bytes encoded as **standard base64** (RFC 4648, padding optional).
 - `file` (string): absolute path to a `.gob` file the server process can read. It must be a regular file: a named pipe, a device, a directory, or a path such as `/dev/stdin` that leads to a pipe is refused, since reading one could hang the server or read its own input.
 
-Providing both, or neither, returns an error, and so does a relative `file` path: the server's working directory is wherever the client started it. A tool also rejects any argument it does not declare.
+Providing both, or neither, returns an error, and so does a relative `file` path: the server's working directory is wherever the client started it. A tool also rejects any argument it does not declare and, as gq does, one that would have no effect: `raw`, `bytes` or `max_bytes` with `format: "json"`, `compact` or `large_ints` with pretty output, or a `sort_*` flag without `sort` (`sort_desc has no effect without sort`). A negative `offset`, `limit` or `max_bytes` is an error too.
 
 Encoding a file for inline use on Linux / Mac:
 
@@ -325,13 +325,13 @@ Decode and query values. The most versatile tool.
 | `limit` | 0 | Stop after N results (0 = no limit) |
 | `offset` | 0 | Skip first N results |
 | `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
-| `sort_desc` | false | Sort keys without an `:asc`/`:desc` suffix in descending order |
-| `sort_fold` | false | Case-insensitive string sort |
-| `sort_drop_missing` | false | Exclude rows missing all sort keys |
-| `raw` | false | Omit quotes for top-level string values |
-| `compact` | false | Compact JSON (no indentation) |
-| `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, `literal` |
-| `max_bytes` | 64 | Truncation limit for byte slices (0 = no limit) |
+| `sort_desc` | false | Sort keys without an `:asc`/`:desc` suffix in descending order (needs `sort`) |
+| `sort_fold` | false | Case-insensitive string sort (needs `sort`) |
+| `sort_drop_missing` | false | Exclude rows missing all sort keys (needs `sort`) |
+| `raw` | false | Omit quotes for top-level string values (pretty only) |
+| `compact` | false | Compact JSON (no indentation; json only) |
+| `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, `literal` (pretty only) |
+| `max_bytes` | 64 | Truncation limit for byte slices (0 = no limit; pretty only) |
 | `null_on_miss` | false | Emit `null` instead of an error when the query matches nothing (no effect when `query` is empty) |
 | `large_ints` | `"numbers"` | JSON rendering of integers beyond ±(2^53−1), which JavaScript rounds: `numbers` or `strings` (json only) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` |
@@ -372,9 +372,9 @@ Export values as CSV or TSV.
 | `limit` | 0 | Stop after N results (0 = no limit) |
 | `offset` | 0 | Skip first N results |
 | `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
-| `sort_desc` | false | Sort keys without an `:asc`/`:desc` suffix in descending order |
-| `sort_fold` | false | Case-insensitive string sort |
-| `sort_drop_missing` | false | Exclude rows missing all sort keys |
+| `sort_desc` | false | Sort keys without an `:asc`/`:desc` suffix in descending order (needs `sort`) |
+| `sort_fold` | false | Case-insensitive string sort (needs `sort`) |
+| `sort_drop_missing` | false | Exclude rows missing all sort keys (needs `sort`) |
 | `bytes` | `"hex"` | Byte rendering: `hex`, `base64`, `literal` |
 | `max_bytes` | 64 | Truncation limit for byte slices (0 = no limit) |
 | `time_format` | RFC3339Nano | Go time layout for `time.Time` |

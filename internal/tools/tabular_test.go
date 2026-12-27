@@ -188,3 +188,30 @@ func TestHandleTabular_CSVSafe(t *testing.T) {
 		})
 	}
 }
+
+// Like gq, gob_tabular rejects a negative count, and a sort flag without a
+// sort, worded as gq words it.
+func TestHandleTabular_RejectsArgumentsWithoutEffect(t *testing.T) {
+	file := fixturePath("multi_value.gob")
+	cases := []struct {
+		name string
+		in   tools.TabularInput
+		want string
+	}{
+		{"negative offset", tools.TabularInput{Offset: -1}, "offset must be non-negative"},
+		{"negative limit", tools.TabularInput{Limit: -1}, "limit must be non-negative"},
+		{"negative max_bytes", tools.TabularInput{MaxBytes: ptrInt(-5)}, "max_bytes must be non-negative"},
+		{"sort_desc without sort", tools.TabularInput{SortDesc: true}, "sort_desc has no effect without sort"},
+		{"sort_fold without sort", tools.TabularInput{SortFold: true}, "sort_fold has no effect without sort"},
+		{"sort_drop_missing without sort", tools.TabularInput{SortDropMissing: true}, "sort_drop_missing has no effect without sort"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := tc.in
+			in.File = file
+			_, _, err := tools.HandleTabularForTest(context.Background(), &mcp.CallToolRequest{}, in)
+			require.Error(t, err)
+			assert.Equal(t, tc.want, err.Error())
+		})
+	}
+}

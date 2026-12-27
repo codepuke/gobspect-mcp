@@ -333,3 +333,60 @@ func TestHandleDecode_SortPathWithDirection(t *testing.T) {
 	require.True(t, c >= 0 && b >= 0 && a >= 0, "all names present: %s", out)
 	assert.True(t, c < b && b < a, "descending by Name: %s", out)
 }
+
+// Like gq, gob_decode never ignores an argument silently: a negative count,
+// or an argument that has no effect with the chosen format or without a
+// sort, is an error, worded as gq words it.
+func TestHandleDecode_RejectsArgumentsWithoutEffect(t *testing.T) {
+	file := fixturePath("multi_value.gob")
+	cases := []struct {
+		name string
+		in   tools.DecodeInput
+		want string
+	}{
+		{"negative offset", tools.DecodeInput{Offset: -1}, "offset must be non-negative"},
+		{"negative limit", tools.DecodeInput{Limit: -1}, "limit must be non-negative"},
+		{"negative max_bytes", tools.DecodeInput{MaxBytes: ptrInt(-5)}, "max_bytes must be non-negative"},
+		{"bytes with json", tools.DecodeInput{Format: "json", Bytes: "base64"}, "bytes has no effect with format json"},
+		{"default bytes with json", tools.DecodeInput{Format: "json", Bytes: "hex"}, "bytes has no effect with format json"},
+		{"max_bytes with json", tools.DecodeInput{Format: "json", MaxBytes: ptrInt(8)}, "max_bytes has no effect with format json"},
+		{"raw with json", tools.DecodeInput{Format: "json", Raw: true}, "raw has no effect with format json"},
+		{"compact with pretty", tools.DecodeInput{Compact: true}, "compact has no effect with format pretty"},
+		{"large_ints with pretty", tools.DecodeInput{LargeInts: "strings"}, "large_ints has no effect with format pretty"},
+		{"sort_desc without sort", tools.DecodeInput{SortDesc: true}, "sort_desc has no effect without sort"},
+		{"sort_fold without sort", tools.DecodeInput{SortFold: true}, "sort_fold has no effect without sort"},
+		{"sort_drop_missing without sort", tools.DecodeInput{SortDropMissing: true}, "sort_drop_missing has no effect without sort"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := tc.in
+			in.File = file
+			_, _, err := tools.HandleDecodeForTest(context.Background(), &mcp.CallToolRequest{}, in)
+			require.Error(t, err)
+			assert.Equal(t, tc.want, err.Error())
+		})
+	}
+}
+
+// The arguments the rejections cover still work where they have an effect.
+func TestHandleDecode_ArgumentsWithEffect(t *testing.T) {
+	file := fixturePath("multi_value.gob")
+	cases := []struct {
+		name string
+		in   tools.DecodeInput
+	}{
+		{"bytes with pretty", tools.DecodeInput{Bytes: "base64", MaxBytes: ptrInt(0)}},
+		{"raw with pretty", tools.DecodeInput{Raw: true}},
+		{"compact with json", tools.DecodeInput{Format: "json", Compact: true}},
+		{"large_ints with json", tools.DecodeInput{Format: "json", LargeInts: "strings"}},
+		{"sort flags with sort", tools.DecodeInput{Sort: "Name", SortDesc: true, SortFold: true, SortDropMissing: true}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := tc.in
+			in.File = file
+			_, _, err := tools.HandleDecodeForTest(context.Background(), &mcp.CallToolRequest{}, in)
+			assert.NoError(t, err)
+		})
+	}
+}

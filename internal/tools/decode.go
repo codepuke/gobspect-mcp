@@ -23,16 +23,16 @@ type DecodeInput struct {
 	Offset          int    `json:"offset,omitempty"            jsonschema:"Skip the first N results"`
 	Limit           int    `json:"limit,omitempty"             jsonschema:"Stop after N results (0 = no limit)"`
 	Sort            string `json:"sort,omitempty"              jsonschema:"Comma-separated sort keys: query paths (e.g. Name or Address.Zip), each optionally suffixed :asc or :desc"`
-	SortDesc        bool   `json:"sort_desc,omitempty"         jsonschema:"Sort keys without an :asc/:desc suffix descending"`
-	SortFold        bool   `json:"sort_fold,omitempty"         jsonschema:"Case-insensitive string comparison in sort"`
-	SortDropMissing bool   `json:"sort_drop_missing,omitempty" jsonschema:"Exclude rows missing all sort keys"`
-	Raw             bool   `json:"raw,omitempty"               jsonschema:"For string results, omit surrounding quotes"`
-	Compact         bool   `json:"compact,omitempty"           jsonschema:"Compact JSON output (no indentation)"`
+	SortDesc        bool   `json:"sort_desc,omitempty"         jsonschema:"Sort keys without an :asc/:desc suffix descending (needs sort)"`
+	SortFold        bool   `json:"sort_fold,omitempty"         jsonschema:"Case-insensitive string comparison in sort (needs sort)"`
+	SortDropMissing bool   `json:"sort_drop_missing,omitempty" jsonschema:"Exclude rows missing all sort keys (needs sort)"`
+	Raw             bool   `json:"raw,omitempty"               jsonschema:"For string results, omit surrounding quotes (pretty only)"`
+	Compact         bool   `json:"compact,omitempty"           jsonschema:"Compact JSON output, without indentation (json only)"`
 	NullOnMiss      bool   `json:"null_on_miss,omitempty"      jsonschema:"Emit null instead of an error when the query path is not found"`
 	LargeInts       string `json:"large_ints,omitempty"        jsonschema:"JSON rendering of integers beyond +/-(2^53-1), which JavaScript rounds: numbers (default) or strings"`
 	TimeFormat      string `json:"time_format,omitempty"       jsonschema:"Go time layout for time.Time values (default: RFC3339Nano)"`
-	Bytes           string `json:"bytes,omitempty"             jsonschema:"Byte rendering: hex (default), base64, or literal"`
-	MaxBytes        *int   `json:"max_bytes,omitempty"         jsonschema:"Truncation limit for byte slices (0 = no limit; default 64)"`
+	Bytes           string `json:"bytes,omitempty"             jsonschema:"Byte rendering: hex (default), base64, or literal (pretty only)"`
+	MaxBytes        *int   `json:"max_bytes,omitempty"         jsonschema:"Truncation limit for byte slices (0 = no limit; default 64; pretty only)"`
 	ReadLimit       *int64 `json:"read_limit,omitempty"        jsonschema:"Max decompressed bytes to read from the input (default 16777216, max 1073741824)"`
 	OutputLimit     *int   `json:"output_limit,omitempty"      jsonschema:"Max response bytes, truncation notice included (default 1048576, min 256, max 16777216)"`
 }
@@ -50,12 +50,6 @@ func handleDecode(ctx context.Context, _ *mcp.CallToolRequest, in DecodeInput) (
 		return nil, nil, err
 	}
 
-	r, err := Resolve(ctx, in.Data, in.File, readLimit)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer r.Close()
-
 	format := in.Format
 	if format == "" {
 		format = "pretty"
@@ -64,17 +58,14 @@ func handleDecode(ctx context.Context, _ *mcp.CallToolRequest, in DecodeInput) (
 		return nil, nil, fmt.Errorf("unknown format %q; use pretty or json", format)
 	}
 	renderFormat, _ := gq.ParseFormat(format)
-	switch in.LargeInts {
-	case "", "numbers":
-	case "strings":
-		if format != "json" {
-			return nil, nil, fmt.Errorf("large_ints applies only to json output")
-		}
-	default:
+	if in.LargeInts != "" && in.LargeInts != "numbers" && in.LargeInts != "strings" {
 		return nil, nil, fmt.Errorf("unknown large_ints value %q; use numbers or strings", in.LargeInts)
 	}
 	if in.Index != nil && *in.Index < 0 {
 		return nil, nil, fmt.Errorf("index must be non-negative")
+	}
+	if err := checkCounts(in.Offset, in.Limit, in.MaxBytes); err != nil {
+		return nil, nil, err
 	}
 
 	bytesFormat, ok := gobspect.ParseBytesFormat(in.Bytes)
@@ -82,10 +73,36 @@ func handleDecode(ctx context.Context, _ *mcp.CallToolRequest, in DecodeInput) (
 		return nil, nil, fmt.Errorf("unknown bytes value %q; use hex, base64, or literal", in.Bytes)
 	}
 
+	// Arguments that apply to one format only.
+	for _, a := range []struct {
+		name   string
+		set    bool
+		format string
+	}{
+		{"bytes", in.Bytes != "", "pretty"},
+		{"max_bytes", in.MaxBytes != nil, "pretty"},
+		{"raw", in.Raw, "pretty"},
+		{"compact", in.Compact, "json"},
+		{"large_ints", in.LargeInts != "", "json"},
+	} {
+		if a.set && format != a.format {
+			return nil, nil, fmt.Errorf("%s has no effect with format %s", a.name, format)
+		}
+	}
+	if err := checkSortFlags(in.Sort, in.SortDesc, in.SortFold, in.SortDropMissing); err != nil {
+		return nil, nil, err
+	}
+
 	maxBytes := 64
 	if in.MaxBytes != nil {
 		maxBytes = *in.MaxBytes
 	}
+
+	r, err := Resolve(ctx, in.Data, in.File, readLimit)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer r.Close()
 
 	inspOpts := []gobspect.Option{gobspect.WithReadLimit(readLimit)}
 	if in.TimeFormat != "" {

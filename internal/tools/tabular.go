@@ -23,9 +23,9 @@ type TabularInput struct {
 	Offset          int    `json:"offset,omitempty"            jsonschema:"Skip the first N results"`
 	Limit           int    `json:"limit,omitempty"             jsonschema:"Stop after N results (0 = no limit)"`
 	Sort            string `json:"sort,omitempty"              jsonschema:"Comma-separated sort keys: query paths (e.g. Name or Address.Zip), each optionally suffixed :asc or :desc"`
-	SortDesc        bool   `json:"sort_desc,omitempty"         jsonschema:"Sort keys without an :asc/:desc suffix descending"`
-	SortFold        bool   `json:"sort_fold,omitempty"         jsonschema:"Case-insensitive string comparison in sort"`
-	SortDropMissing bool   `json:"sort_drop_missing,omitempty" jsonschema:"Exclude rows missing all sort keys"`
+	SortDesc        bool   `json:"sort_desc,omitempty"         jsonschema:"Sort keys without an :asc/:desc suffix descending (needs sort)"`
+	SortFold        bool   `json:"sort_fold,omitempty"         jsonschema:"Case-insensitive string comparison in sort (needs sort)"`
+	SortDropMissing bool   `json:"sort_drop_missing,omitempty" jsonschema:"Exclude rows missing all sort keys (needs sort)"`
 	NoHeaders       bool   `json:"no_headers,omitempty"        jsonschema:"Suppress the header row"`
 	CSVSafe         bool   `json:"csv_safe,omitempty"          jsonschema:"Prefix cells a spreadsheet would run as formulas (starting with = + - @ tab or CR) with a single quote"`
 	Hetero          string `json:"hetero,omitempty"            jsonschema:"Heterogeneous-type handling: first (default), reject, union, or partition"`
@@ -49,12 +49,6 @@ func handleTabular(ctx context.Context, _ *mcp.CallToolRequest, in TabularInput)
 		return nil, nil, err
 	}
 
-	r, err := Resolve(ctx, in.Data, in.File, readLimit)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer r.Close()
-
 	format := in.Format
 	if format == "" {
 		format = "csv"
@@ -64,6 +58,12 @@ func handleTabular(ctx context.Context, _ *mcp.CallToolRequest, in TabularInput)
 	}
 	if in.Index != nil && *in.Index < 0 {
 		return nil, nil, fmt.Errorf("index must be non-negative")
+	}
+	if err := checkCounts(in.Offset, in.Limit, in.MaxBytes); err != nil {
+		return nil, nil, err
+	}
+	if err := checkSortFlags(in.Sort, in.SortDesc, in.SortFold, in.SortDropMissing); err != nil {
+		return nil, nil, err
 	}
 
 	heteroMode, ok := tabular.ParseHeterogeneousMode(in.Hetero)
@@ -80,6 +80,12 @@ func handleTabular(ctx context.Context, _ *mcp.CallToolRequest, in TabularInput)
 	if in.MaxBytes != nil {
 		maxBytes = *in.MaxBytes
 	}
+
+	r, err := Resolve(ctx, in.Data, in.File, readLimit)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer r.Close()
 
 	inspOpts := []gobspect.Option{gobspect.WithReadLimit(readLimit)}
 	if in.TimeFormat != "" {
