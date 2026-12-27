@@ -108,7 +108,7 @@ Order{
 | `index` | all | Use only the Nth top-level value (0-based); omit for all |
 | `offset` | `0` | Skip the first N results |
 | `limit` | `0` | Stop after N results (0 = no limit) |
-| `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
+| `sort` | `""` | Comma-separated sort keys: query paths into each result, such as `Name` or `Address.Zip` (`.` for a scalar result), each optionally suffixed `:asc` or `:desc` |
 | `sort_desc` | `false` | Sort keys without an `:asc`/`:desc` suffix in descending order (needs `sort`) |
 | `sort_fold` | `false` | Case-insensitive string comparison when sorting (needs `sort`) |
 | `sort_drop_missing` | `false` | Exclude rows missing all sort keys (needs `sort`) |
@@ -127,6 +127,31 @@ document is indented over several lines; with `compact` each is a single line
 
 `null_on_miss` only applies when `query` is non-empty. An empty query selects
 the whole value and can never miss, so the flag has no effect there.
+
+### Sort keys
+
+A sort key is a query path into each **result**, not into the top-level
+value: the query runs first, and the keys name parts of what it yields. So a
+query that yields scalars sorts with `.`, the result itself:
+
+```json
+{ "file": "/tmp/demo_data.gob", "query": "ID", "sort": ".:desc", "limit": 3 }
+```
+
+```text
+2499
+2498
+2497
+```
+
+With `"sort": "ID:desc"` instead, the key looks for an `ID` inside each ID,
+finds nothing, and the results come back in stream order, 1000, 1001, 1002,
+with no error. A key that matches nothing in a result sorts as nil, which
+ranks lowest: such results come first in ascending order and last in
+descending order. `sort_drop_missing` drops the results that match none of
+the keys, so the same request with it returns nothing at all. A key that
+matches several values in one result, such as `Items.*.Price`, sorts by the
+first of them. `gob_tabular` sorts the same way.
 
 `limit` is worth reaching for early. It bounds the decoding work rather than
 just the size of the response, which `output_limit` alone does not.
@@ -157,7 +182,7 @@ ID,Customer,PlacedAt
 | `index` | all | Use only the Nth top-level value (0-based); omit for all |
 | `offset` | `0` | Skip the first N results |
 | `limit` | `0` | Stop after N results (0 = no limit) |
-| `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
+| `sort` | `""` | Comma-separated sort keys: query paths into each result, such as `Name` or `Address.Zip` (`.` for a scalar result), each optionally suffixed `:asc` or `:desc` |
 | `sort_desc` | `false` | Sort keys without an `:asc`/`:desc` suffix in descending order (needs `sort`) |
 | `sort_fold` | `false` | Case-insensitive string comparison when sorting (needs `sort`) |
 | `sort_drop_missing` | `false` | Exclude rows missing all sort keys (needs `sort`) |

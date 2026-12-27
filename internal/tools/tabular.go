@@ -22,7 +22,7 @@ type TabularInput struct {
 	Index           *int   `json:"index,omitempty"             jsonschema:"Use only the Nth top-level value (0-based); omit for all"`
 	Offset          int    `json:"offset,omitempty"            jsonschema:"Skip the first N results"`
 	Limit           int    `json:"limit,omitempty"             jsonschema:"Stop after N results (0 = no limit)"`
-	Sort            string `json:"sort,omitempty"              jsonschema:"Comma-separated sort keys: query paths (e.g. Name or Address.Zip), each optionally suffixed :asc or :desc"`
+	Sort            string `json:"sort,omitempty"              jsonschema:"Comma-separated sort keys: query paths into each result (e.g. Name or Address.Zip; . for a scalar result), each optionally suffixed :asc or :desc"`
 	SortDesc        bool   `json:"sort_desc,omitempty"         jsonschema:"Sort keys without an :asc/:desc suffix descending (needs sort)"`
 	SortFold        bool   `json:"sort_fold,omitempty"         jsonschema:"Case-insensitive string comparison in sort (needs sort)"`
 	SortDropMissing bool   `json:"sort_drop_missing,omitempty" jsonschema:"Exclude rows missing all sort keys (needs sort)"`

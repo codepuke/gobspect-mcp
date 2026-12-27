@@ -326,7 +326,7 @@ Decode and query values. The most versatile tool.
 | `index` | all | Which top-level value to use (0-based); omit for all |
 | `limit` | 0 | Stop after N results (0 = no limit) |
 | `offset` | 0 | Skip first N results |
-| `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
+| `sort` | `""` | Comma-separated sort keys: query paths into each result, such as `Name` or `Address.Zip` (`.` for a scalar result), each optionally suffixed `:asc` or `:desc` |
 | `sort_desc` | false | Sort keys without an `:asc`/`:desc` suffix in descending order (needs `sort`) |
 | `sort_fold` | false | Case-insensitive string sort (needs `sort`) |
 | `sort_drop_missing` | false | Exclude rows missing all sort keys (needs `sort`) |
@@ -341,6 +341,8 @@ Decode and query values. The most versatile tool.
 | `output_limit` | 1 MiB | Max response bytes |
 
 JSON output is a sequence of JSON documents, one per result, not a JSON array. Each is indented over several lines; with `compact` each is a single line (JSON Lines).
+
+Sort keys are paths into each **result**, applied after the query, not into the top-level value. A query that yields scalars sorts with `.`: `{"query": "ID", "sort": ".:desc"}` lists the IDs from the highest. `"sort": "ID:desc"` there looks for an `ID` inside each ID, matches nothing, and leaves the results in stream order without an error. A key that matches nothing in a result sorts as nil, the lowest rank (first ascending, last descending); `sort_drop_missing` drops the results that match none of the keys. `gob_tabular` sorts the same way.
 
 ```json
 { "file": "/tmp/demo_data.gob", "query": "[Status=shipped].Customer", "limit": 5 }
@@ -373,7 +375,7 @@ Export values as CSV or TSV.
 | `index` | all | Which top-level value to use (0-based); omit for all |
 | `limit` | 0 | Stop after N results (0 = no limit) |
 | `offset` | 0 | Skip first N results |
-| `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
+| `sort` | `""` | Comma-separated sort keys: query paths into each result, such as `Name` or `Address.Zip` (`.` for a scalar result), each optionally suffixed `:asc` or `:desc` |
 | `sort_desc` | false | Sort keys without an `:asc`/`:desc` suffix in descending order (needs `sort`) |
 | `sort_fold` | false | Case-insensitive string sort (needs `sort`) |
 | `sort_drop_missing` | false | Exclude rows missing all sort keys (needs `sort`) |

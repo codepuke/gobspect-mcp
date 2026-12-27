@@ -185,7 +185,7 @@ Key parameters:
 | `index` | all values | `*int`: which top-level value to use |
 | `limit` | 0 (no limit) | Stop after N results |
 | `offset` | 0 | Skip first N results |
-| `sort` | `""` | Comma-separated sort keys: query paths such as `Name` or `Address.Zip`, each optionally suffixed `:asc` or `:desc` |
+| `sort` | `""` | Comma-separated sort keys: query paths into each result, such as `Name` or `Address.Zip` (`.` for a scalar result), each optionally suffixed `:asc` or `:desc` |
 | `sort_desc` | false | Sort keys without an `:asc`/`:desc` suffix in descending order (needs `sort`) |
 | `sort_fold` | false | Case-insensitive string sort (needs `sort`) |
 | `sort_drop_missing` | false | Exclude rows missing all sort keys (needs `sort`) |
@@ -200,6 +200,8 @@ Key parameters:
 | `output_limit` | 1 MiB | Max response bytes before truncation |
 
 **JSON output** is one JSON document per result, not an array: indented by default, one line each with `compact: true`. Use `format: "json"` when the user wants to pipe results or inspect the AST.
+
+**Sort keys are paths into each result**, after the query, not into the top-level value (the same in `gob_tabular`). For scalar results sort with `.`: `query: "ID", sort: ".:desc"`. `query: "ID", sort: "ID:desc"` is a key that matches nothing, and it comes back in stream order with no error. A key that matches nothing sorts as nil, the lowest rank (first ascending, last descending); `sort_drop_missing` drops results that match none of the keys. So `query: "[Status=shipped]", sort: "PlacedAt"` sorts orders by date, while `query: "Customer"` needs `sort: "."`.
 
 ### gob_tabular
 
